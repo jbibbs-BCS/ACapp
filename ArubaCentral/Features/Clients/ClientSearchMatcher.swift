@@ -24,7 +24,7 @@ enum ClientSearchMatcher {
         let macQuery = normalizedMAC(trimmedQuery)
         let isMACTerm = trimmedQuery.unicodeScalars.allSatisfy {
             isHexadecimal($0) || ".:- ".unicodeScalars.contains($0)
-        } && !isDottedNumericTerm(trimmedQuery)
+        } && !isDottedNumericTerm(trimmedQuery) && !isBareDecimalShortTerm(trimmedQuery)
         let textQuery = folded(trimmedQuery)
 
         let sortedCandidates = clients.compactMap { client -> (client: CentralClient, rank: Int, mac: String, name: String)? in
@@ -90,6 +90,12 @@ enum ClientSearchMatcher {
     private nonisolated static func isDottedNumericTerm(_ value: String) -> Bool {
         value.contains(".") && value.unicodeScalars.allSatisfy {
             (48...57).contains($0.value) || $0 == "."
+        }
+    }
+
+    private nonisolated static func isBareDecimalShortTerm(_ value: String) -> Bool {
+        value.count < 12 && value.unicodeScalars.allSatisfy {
+            (48...57).contains($0.value)
         }
     }
 }

@@ -45,6 +45,12 @@ final class ClientSearchMatcherTests: XCTestCase {
         }
     }
 
+    func testCompleteAllDecimalMACUsesMACMatching() {
+        let results = ClientSearchMatcher.rankedMatches(for: "112233445566", in: clients)
+
+        XCTAssertEqual(results.map(\.macAddress), ["11:22:33:44:55:66"])
+    }
+
     func testResultsDeduplicateAndCapAtFifty() {
         let results = ClientSearchMatcher.rankedMatches(for: "client", in: duplicateHeavyClients)
 
