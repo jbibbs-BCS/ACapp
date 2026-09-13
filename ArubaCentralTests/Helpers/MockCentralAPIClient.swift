@@ -3,6 +3,12 @@ import Foundation
 
 final class MockCentralAPIClient: CentralAPIClientProtocol {
 
+    struct ClientFetchCall: Equatable {
+        let site: String?
+        let limit: Int
+        let next: String?
+    }
+
     // MARK: - Configurable responses
     var sitesResult:         Result<[Site], APIError>                            = .success([])
     var apsResult:           Result<PaginatedResponse<AccessPoint>, APIError>    = .success(.empty())
@@ -15,6 +21,8 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var vlansResult:         Result<[VLAN], APIError>                            = .success([])
     var stackMembersResult:  Result<[StackMember], APIError>                     = .success([])
     var clientsResult:       Result<PaginatedResponse<CentralClient>, APIError>  = .success(.empty())
+    var queuedClientsResults: [Result<PaginatedResponse<CentralClient>, APIError>] = []
+    var clientDetailResult:  Result<CentralClient, APIError>                     = .failure(.networkError)
     var alertsResult:        Result<PaginatedResponse<CentralAlert>, APIError>   = .success(.empty())
     var clearAlertError:     APIError?                                           = nil
     var rebootError:         APIError?                                           = nil
@@ -23,11 +31,14 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var testConnectionError: APIError?                                           = nil
     var searchDevicesResult: Result<[SearchResult], APIError>                    = .success([])
     var searchDevicesDelay: TimeInterval                                          = 0
+    var clientsDelay: TimeInterval                                                = 0
+    var clientsDelayIgnoresCancellation                                            = false
 
     // MARK: - Call tracking
     var fetchSitesCallCount        = 0
     var fetchAPsCallCount          = 0
     var fetchClientsCallCount      = 0
+    var fetchClientDetailCallCount = 0
     var fetchAlertsCallCount       = 0
     var rebootCallCount            = 0
     var blinkCallCount             = 0
@@ -36,6 +47,7 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var searchDevicesCallCount     = 0
     var lastSearchQuery: String?   = nil
     var lastSiteFilter: String?    = nil
+    var clientFetchCalls: [ClientFetchCall] = []
 
     // MARK: - Protocol conformance
 
@@ -85,11 +97,26 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
         return try stackMembersResult.get()
     }
 
-    func fetchClients(site: String?, search: String?, limit: Int, next: String?) async throws -> PaginatedResponse<CentralClient> {
+    func fetchClients(site: String?, limit: Int, next: String?) async throws -> PaginatedResponse<CentralClient> {
         fetchClientsCallCount += 1
         lastSiteFilter  = site
-        lastSearchQuery = search
+        clientFetchCalls.append(.init(site: site, limit: limit, next: next))
+        if clientsDelay > 0 {
+            if clientsDelayIgnoresCancellation {
+                try? await Task.sleep(nanoseconds: UInt64(clientsDelay * 1_000_000_000))
+            } else {
+                try await Task.sleep(nanoseconds: UInt64(clientsDelay * 1_000_000_000))
+            }
+        }
+        if !queuedClientsResults.isEmpty {
+            return try queuedClientsResults.removeFirst().get()
+        }
         return try clientsResult.get()
+    }
+
+    func fetchClientDetail(macAddress: String) async throws -> CentralClient {
+        fetchClientDetailCallCount += 1
+        return try clientDetailResult.get()
     }
 
     func fetchAlerts(limit: Int, next: String?) async throws -> PaginatedResponse<CentralAlert> {
