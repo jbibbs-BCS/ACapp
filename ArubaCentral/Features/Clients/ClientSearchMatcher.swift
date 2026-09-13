@@ -24,7 +24,7 @@ enum ClientSearchMatcher {
         let macQuery = normalizedMAC(trimmedQuery)
         let isMACTerm = trimmedQuery.unicodeScalars.allSatisfy {
             isHexadecimal($0) || ".:- ".unicodeScalars.contains($0)
-        } && !isIPv4Address(trimmedQuery)
+        } && !isDottedNumericTerm(trimmedQuery)
         let textQuery = folded(trimmedQuery)
 
         let sortedCandidates = clients.compactMap { client -> (client: CentralClient, rank: Int, mac: String, name: String)? in
@@ -87,10 +87,9 @@ enum ClientSearchMatcher {
         (97...102).contains(scalar.value)
     }
 
-    private nonisolated static func isIPv4Address(_ value: String) -> Bool {
-        let octets = value.split(separator: ".", omittingEmptySubsequences: false)
-        return octets.count == 4 && octets.allSatisfy { octet in
-            !octet.isEmpty && octet.allSatisfy(\.isWholeNumber) && (Int(octet) ?? 256) <= 255
+    private nonisolated static func isDottedNumericTerm(_ value: String) -> Bool {
+        value.contains(".") && value.unicodeScalars.allSatisfy {
+            (48...57).contains($0.value) || $0 == "."
         }
     }
 }

@@ -33,8 +33,23 @@ final class ClientSearchMatcherTests: XCTestCase {
         XCTAssertEqual(ClientSearchMatcher.rankedMatches(for: "10.0.1.25", in: clients).first?.name, "Lobby Printer")
     }
 
+    func testPartialIPv4TermsUseTextAndIPMatching() {
+        ["10", "10.0", "10.0.1."].forEach { query in
+            let results = ClientSearchMatcher.rankedMatches(for: query, in: clients)
+
+            XCTAssertEqual(results.count, 5, "Expected IP matches for \(query)")
+            XCTAssertTrue(
+                results.allSatisfy { $0.ipAddress?.hasPrefix(query) ?? false },
+                "Expected only matching IP addresses for \(query)"
+            )
+        }
+    }
+
     func testResultsDeduplicateAndCapAtFifty() {
-        XCTAssertEqual(ClientSearchMatcher.rankedMatches(for: "client", in: duplicateHeavyClients).count, 50)
+        let results = ClientSearchMatcher.rankedMatches(for: "client", in: duplicateHeavyClients)
+
+        XCTAssertEqual(results.count, 50)
+        XCTAssertEqual(Set(results.map { ClientSearchMatcher.normalizedMAC($0.macAddress) }).count, 50)
     }
 
     private var duplicateHeavyClients: [CentralClient] {
