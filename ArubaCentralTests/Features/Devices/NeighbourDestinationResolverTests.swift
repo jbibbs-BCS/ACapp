@@ -23,7 +23,7 @@ final class NeighbourDestinationResolverTests: XCTestCase {
         apiClient.clientDetailResult = .success(client)
 
         let result = try await NeighbourDestinationResolver(apiClient: apiClient)
-            .resolve(neighbour: client.macAddress)
+            .resolve(neighbour: client.macAddress, role: "Access Point")
 
         XCTAssertEqual(result, .client(client))
         XCTAssertEqual(apiClient.searchDevicesCallCount, 0)
@@ -55,9 +55,22 @@ final class NeighbourDestinationResolverTests: XCTestCase {
         apiClient.searchDevicesResult = .success([.ap(ap)])
 
         let result = try await NeighbourDestinationResolver(apiClient: apiClient)
-            .resolve(neighbour: ap.name, role: "Access Point")
+            .resolve(neighbour: "ap-lOBBY", role: "Access Point")
 
         XCTAssertEqual(result, .accessPoint(ap))
+    }
+
+    func testDuplicateAccessPointNamesDoNotResolve() async throws {
+        let first = makeAP(name: "AP-Lobby")
+        let second = AccessPoint(serial: "AP2", name: "ap-lobby", model: "AP-635", status: .up,
+                                 ipAddress: "192.0.2.3", macAddress: "22:33:44:55:66:77", firmware: nil,
+                                 uptime: nil, site: "HQ", clientCount: 0)
+        apiClient.searchDevicesResult = .success([.ap(first), .ap(second)])
+
+        let result = try await NeighbourDestinationResolver(apiClient: apiClient)
+            .resolve(neighbour: "Ap-LoBbY", role: "Access Point")
+
+        XCTAssertNil(result)
     }
 
     func testPartialAccessPointNameDoesNotResolve() async throws {
@@ -74,6 +87,7 @@ final class NeighbourDestinationResolverTests: XCTestCase {
             .resolve(neighbour: "AP-Lobby", role: "Switch")
 
         XCTAssertNil(result)
+        XCTAssertEqual(apiClient.fetchClientDetailCallCount, 0)
         XCTAssertEqual(apiClient.searchDevicesCallCount, 0)
     }
 
@@ -84,8 +98,8 @@ final class NeighbourDestinationResolverTests: XCTestCase {
                       connectedAt: nil)
     }
 
-    private func makeAP() -> AccessPoint {
-        AccessPoint(serial: "AP1", name: "AP-Lobby", model: "AP-635", status: .up,
+    private func makeAP(name: String = "AP-Lobby") -> AccessPoint {
+        AccessPoint(serial: "AP1", name: name, model: "AP-635", status: .up,
                     ipAddress: "192.0.2.2", macAddress: "11:22:33:44:55:66", firmware: nil,
                     uptime: nil, site: "HQ", clientCount: 0)
     }
