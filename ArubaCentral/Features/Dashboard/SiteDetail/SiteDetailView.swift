@@ -29,7 +29,10 @@ struct SiteDetailView: View {
         .scrollContentBackground(.hidden)
         .background(Color.appBackground)
         .navigationTitle(viewModel.site.name)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.navBackground, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .task { await viewModel.load() }
         .refreshable { await viewModel.refresh() }
     }
