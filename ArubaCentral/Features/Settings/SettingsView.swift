@@ -1,10 +1,23 @@
 import SwiftUI
 
+enum SettingsCredentialField: Hashable {
+    case clientID
+    case clientSecret
+
+    static func next(after field: SettingsCredentialField) -> SettingsCredentialField? {
+        switch field {
+        case .clientID: .clientSecret
+        case .clientSecret: nil
+        }
+    }
+}
+
 struct SettingsView: View {
     @StateObject private var viewModel: SettingsViewModel
     @AppStorage("appearance") private var appearanceRaw = "system"
     @State private var showingClientSecret = false
     @State private var credentialsError: String? = nil
+    @FocusState private var focusedCredentialField: SettingsCredentialField?
     @Environment(\.scenePhase) private var scenePhase
 
     init(apiClient: CentralAPIClientProtocol) {
@@ -25,6 +38,8 @@ struct SettingsView: View {
         .toolbarBackground(Color.navBackground, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbar { keyboardToolbar }
+        .scrollDismissesKeyboard(.interactively)
         // A-11: collapse a revealed secret when leaving the foreground so the
         // app-switcher snapshot never captures the plaintext client secret.
         .onChangeCompat(of: scenePhase) { phase in
@@ -46,6 +61,9 @@ struct SettingsView: View {
                 .textContentType(.username)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+                .focused($focusedCredentialField, equals: .clientID)
+                .submitLabel(.next)
+                .onSubmit { advanceCredentialFocus() }
 
             HStack {
                 Group {
@@ -58,6 +76,9 @@ struct SettingsView: View {
                 .textContentType(.password)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+                .focused($focusedCredentialField, equals: .clientSecret)
+                .submitLabel(.done)
+                .onSubmit { advanceCredentialFocus() }
 
                 Button {
                     showingClientSecret.toggle()
@@ -82,6 +103,7 @@ struct SettingsView: View {
             }
 
             Button("Save Credentials") {
+                dismissKeyboard()
                 do {
                     try viewModel.saveCredentials()
                     viewModel.saveRegion()
@@ -107,6 +129,7 @@ struct SettingsView: View {
     private var testConnectionRow: some View {
         HStack {
             Button("Test Connection") {
+                dismissKeyboard()
                 Task { await viewModel.testConnection() }
             }
             .disabled({
@@ -189,6 +212,23 @@ struct SettingsView: View {
 
     private var buildNumber: String {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
+    }
+
+    @ToolbarContentBuilder
+    private var keyboardToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done") { dismissKeyboard() }
+        }
+    }
+
+    private func advanceCredentialFocus() {
+        guard let focusedCredentialField else { return }
+        self.focusedCredentialField = SettingsCredentialField.next(after: focusedCredentialField)
+    }
+
+    private func dismissKeyboard() {
+        focusedCredentialField = nil
     }
 }
 
