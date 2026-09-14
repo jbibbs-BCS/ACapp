@@ -95,7 +95,7 @@ final class DevicesViewModel: ObservableObject {
 
     let apiClient: CentralAPIClientProtocol
     private var allItems: [DeviceItem] = []
-    private let pageSize = 100
+    private let pageSize = 1_000
 
     init(apiClient: CentralAPIClientProtocol) {
         self.apiClient = apiClient

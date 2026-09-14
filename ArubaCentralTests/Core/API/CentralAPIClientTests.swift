@@ -130,7 +130,7 @@ final class CentralAPIClientTests: XCTestCase {
         var capturedURL: URL?
         MockURLProtocol.requestHandler = { request in
             capturedURL = request.url
-            return Self.jsonResponse(for: request, json: #"{\"items\":[],\"next\":null}"#)
+            return Self.jsonResponse(for: request, json: #"{"items":[],"next":null}"#)
         }
 
         _ = try await sut.fetchClients(site: "HQ Campus", limit: 1000, next: "2")
@@ -186,6 +186,32 @@ final class CentralAPIClientTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(callCount, 3)
     }
 
+    // MARK: - Asynchronous actions
+
+    func testClearAlertAcceptsJSONResponse() async throws {
+        let capture = RequestCapture()
+        MockURLProtocol.requestHandler = { request in
+            capture.record(request)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 202, httpVersion: nil, headerFields: nil
+            )!
+            return (response, Data())
+        }
+
+        try await sut.clearAlert(alertId: "22071893000:47765082406")
+
+        guard let request = capture.request else {
+            return XCTFail("Expected alert-clear request")
+        }
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
+    }
+
+    func testRebootAPAcceptsEmpty202Response() async throws {
+        MockURLProtocol.respondWith(statusCode: 202)
+
+        try await sut.rebootAP(serial: "AP00000001")
+    }
+
     // MARK: - CentralRegion
 
     func testCentralRegionAllContains14Regions() {
@@ -206,5 +232,36 @@ final class CentralAPIClientTests: XCTestCase {
 
     func testCentralRegionDefaultIsUS1() {
         XCTAssertEqual(CentralRegion.defaultRegion.id, "us1")
+    }
+
+    private static func jsonResponse(for request: URLRequest, json: String) -> (HTTPURLResponse, Data) {
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        return (response, Data(json.utf8))
+    }
+
+    private static func clientJSON(mac: String) -> String {
+        #"{"macAddress":"\#(mac)","clientName":"Test Client","ipv4":"192.0.2.10","clientConnectionType":"WIRELESS","connectedDeviceSerial":"AP00000001","siteName":"HQ Campus","wlanName":"Corporate","vlanId":"10","port":"1/1/1","snr":30,"txDataRate":120.0,"rxDataRate":240.0,"connectedAt":"2026-09-13T12:00:00.000Z","role":"employee","clientManufacturer":"Example","clientFunction":"Laptop","clientVendor":"Example","clientOperatingSystem":"ExampleOS","clientTags":"managed","clientCategory":"computer","wirelessBand":"5GHz","wirelessChannel":36}"#
+    }
+}
+
+private final class RequestCapture: @unchecked Sendable {
+    private let lock = NSLock()
+    private var capturedRequest: URLRequest?
+
+    var request: URLRequest? {
+        lock.lock()
+        defer { lock.unlock() }
+        return capturedRequest
+    }
+
+    func record(_ request: URLRequest) {
+        lock.lock()
+        capturedRequest = request
+        lock.unlock()
     }
 }

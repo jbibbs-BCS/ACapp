@@ -83,6 +83,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
 
             switch http.statusCode {
             case 200...299:
+                logAlertListIdentifiers(request: request, data: data)
                 do { return try decoder.decode(T.self, from: data) }
                 catch { throw APIError.decodingError }
             case 401:
@@ -115,13 +116,90 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     }
 
     private func performVoid(_ request: URLRequest) async throws {
-        let _: EmptyResponse = try await perform(request)
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
+
+            switch http.statusCode {
+            case 200...299:
+                return
+            case 401:
+                try await retryAfterRefreshVoid(request)
+            case 403:
+                throw APIError.forbidden
+            case 429:
+                throw APIError.rateLimited
+            default:
+                logAlertClearFailure(request: request, response: http, data: data)
+                throw APIError.serverError(http.statusCode)
+            }
+        } catch let error as APIError {
+            throw error
+        } catch is KeychainError {
+            throw APIError.unauthorized
+        } catch {
+            throw APIError.networkError
+        }
+    }
+
+    private func logAlertClearFailure(
+        request: URLRequest,
+        response: HTTPURLResponse,
+        data: Data
+    ) {
+        #if DEBUG
+        guard request.url?.path == "/network-notifications/v1/alerts/clear",
+              let message = String(data: data, encoding: .utf8),
+              !message.isEmpty else { return }
+        print("Aruba Central alert-clear failure (HTTP \(response.statusCode)): \(message)")
+        #endif
+    }
+
+    private func logAlertClearRequest(_ request: URLRequest) {
+        #if DEBUG
+        guard request.url?.path == "/network-notifications/v1/alerts/clear",
+              let body = request.httpBody,
+              let payload = String(data: body, encoding: .utf8)
+        else {
+            return
+        }
+
+        print("Aruba Central alert-clear request: \(payload)")
+        #endif
+    }
+
+    private func logAlertListIdentifiers(request: URLRequest, data: Data) {
+        #if DEBUG
+        guard request.url?.path == "/network-notifications/v1/alerts",
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = object["items"] as? [[String: Any]]
+        else {
+            return
+        }
+
+        let identifiers = items.prefix(5).map { item in
+            ["id": item["id"], "key": item["key"], "alertId": item["alertId"]]
+        }
+        print("Aruba Central alert identifiers: \(identifiers)")
+        #endif
+    }
+
+    private func retryAfterRefreshVoid(_ original: URLRequest) async throws {
+        try await authManager.fetchNewToken()
+        let newToken = try await authManager.validToken()
+        var retried = original
+        retried.setValue("Bearer \(newToken)", forHTTPHeaderField: "Authorization")
+
+        let (_, response) = try await session.data(for: retried)
+        guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
+        guard (200...299).contains(http.statusCode) else { throw APIError.sessionExpired }
     }
 
     private func postRequest(path: String, body: some Encodable) async throws -> URLRequest {
         var request = try await buildRequest(path: path)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONEncoder().encode(body)
         return request
     }
@@ -202,7 +280,13 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     // MARK: - Sites
 
     func fetchSiteHealth() async throws -> [Site] {
-        let request = try await buildRequest(path: "/network-monitoring/v1/sites-health")
+        let request = try await buildRequest(
+            path: "/network-monitoring/v1/sites-health",
+            queryItems: [
+                .init(name: "limit", value: "1000"),
+                .init(name: "offset", value: "0")
+            ]
+        )
         let response: SiteHealthListResponse = try await perform(request)
         return response.items
     }
@@ -232,23 +316,30 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         return response.items
     }
 
-    func fetchAPClients(serial: String, limit: Int = 100, next: String? = nil) async throws -> PaginatedResponse<CentralClient> {
-        // The clients endpoint has no per-device filter. Fetch up to 5 pages
-        // sequentially and match client-side on connectedDeviceSerial.
-        var all: [CentralClient] = []
-        var cursor: String? = nil
-        for _ in 1...5 {
-            var qi: [URLQueryItem] = [.init(name: "limit", value: "\(limit)")]
-            if let cursor { qi.append(.init(name: "next", value: cursor)) }
-            let response: ClientListResponse = try await perform(
-                try await buildRequest(path: "/network-monitoring/v1/clients", queryItems: qi)
-            )
-            all.append(contentsOf: response.items)
-            cursor = response.next
-            if cursor == nil { break }
+    func fetchAPClients(
+        serial: String,
+        limit: Int = 100,
+        next: String? = nil
+    ) async throws -> PaginatedResponse<CentralClient> {
+        var queryItems: [URLQueryItem] = [
+            .init(name: "limit", value: "\(limit)"),
+            .init(name: "serial-number", value: serial)
+        ]
+        if let next {
+            queryItems.append(.init(name: "next", value: next))
         }
-        let filtered = all.filter { $0.associatedDeviceSerial == serial }
-        return PaginatedResponse(items: filtered, total: filtered.count, next: nil)
+
+        let request = try await buildRequest(
+            path: "/network-monitoring/v1/clients",
+            queryItems: queryItems
+        )
+        let response: ClientListResponse = try await perform(request)
+
+        return PaginatedResponse(
+            items: response.items,
+            total: response.total,
+            next: response.next
+        )
     }
 
     // MARK: - Switches
@@ -338,8 +429,11 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     }
 
     func clearAlert(alertId: String) async throws {
-        let request = try await postRequest(path: "/network-notifications/v1/alerts/clear",
-                                            body: ClearAlertsBody(alertKeys: [alertId]))
+        let request = try await postRequest(
+            path: "/network-notifications/v1/alerts/clear",
+            body: ClearAlertsBody(keys: [alertId])
+        )
+        logAlertClearRequest(request)
         try await performVoid(request)
     }
 
@@ -349,19 +443,21 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     // verify against a live environment if they return 404.
 
     func rebootAP(serial: String) async throws {
-        let request = try await postRequest(path: "/network-troubleshooting/v1alpha1/aps/\(try pathSegment(serial))/reboot",
-                                            body: EmptyBody())
+        let request = try await postRequest(
+            path: "/network-troubleshooting/v1/aps/\(try pathSegment(serial))/reboot",
+                body: EmptyBody()
+            )
         try await performVoid(request)
     }
 
     func blinkAPLED(serial: String) async throws {
-        let request = try await postRequest(path: "/network-troubleshooting/v1alpha1/aps/\(try pathSegment(serial))/locate",
+        let request = try await postRequest(path: "/network-troubleshooting/v1/aps/\(try pathSegment(serial))/locate",
                                             body: EmptyBody())
         try await performVoid(request)
     }
 
     func disconnectAllClientsFromAP(serial: String) async throws {
-        let request = try await postRequest(path: "/network-troubleshooting/v1alpha1/aps/\(try pathSegment(serial))/disconnect-clients",
+        let request = try await postRequest(path: "/network-troubleshooting/v1/aps/\(try pathSegment(serial))/disconnectUserAll",
                                             body: EmptyBody())
         try await performVoid(request)
     }
@@ -455,8 +551,15 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     }
 }
 
-private struct EmptyResponse: Codable {}
 private struct EmptyBody: Encodable {}
 private struct ClearAlertsBody: Encodable {
-    let alertKeys: [String]
+    let keys: [String]
+    let reason: String?
+    let notes: String?
+
+    init(keys: [String], reason: String? = nil, notes: String? = nil) {
+        self.keys = keys
+        self.reason = reason
+        self.notes = notes
+    }
 }
