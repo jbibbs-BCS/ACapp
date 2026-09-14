@@ -290,16 +290,41 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
 
     // MARK: - Clients
 
-    func fetchClients(site: String? = nil, search: String? = nil,
-                      limit: Int = 100, next: String? = nil) async throws -> PaginatedResponse<CentralClient> {
-        var queryItems: [URLQueryItem] = [.init(name: "limit", value: "\(limit)")]
-        if let next { queryItems.append(.init(name: "next", value: next)) }
-        let request = try await buildRequest(path: "/network-monitoring/v1/clients", queryItems: queryItems)
+    func fetchClients(
+        site: String? = nil,
+        limit: Int = 100,
+        next: String? = nil
+    ) async throws -> PaginatedResponse<CentralClient> {
+        var queryItems: [URLQueryItem] = [
+            .init(name: "limit", value: "\(limit)")
+        ]
+
+        if let site {
+            queryItems.append(.init(name: "site-name", value: site))
+        }
+
+        if let next {
+            queryItems.append(.init(name: "next", value: next))
+        }
+
+        let request = try await buildRequest(
+            path: "/network-monitoring/v1/clients",
+            queryItems: queryItems
+        )
         let response: ClientListResponse = try await perform(request)
-        var items = response.items
-        if let site   { items = items.filter { $0.siteName == site } }
-        if let search { items = items.filter { ($0.name ?? "").localizedCaseInsensitiveContains(search) } }
-        return PaginatedResponse(items: items, total: items.count, next: response.next)
+
+        return PaginatedResponse(
+            items: response.items,
+            total: response.total,
+            next: response.next
+        )
+    }
+
+    func fetchClientDetail(macAddress: String) async throws -> CentralClient {
+        let request = try await buildRequest(
+            path: "/network-monitoring/v1/clients/\(try pathSegment(macAddress))"
+        )
+        return try await perform(request)
     }
 
     // MARK: - Alerts
@@ -421,7 +446,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         var cursor: String? = nil
         var pages = 0
         repeat {
-            let page = try await fetchClients(site: nil, search: nil, limit: 100, next: cursor)
+            let page = try await fetchClients(site: nil, limit: 100, next: cursor)
             all.append(contentsOf: page.items)
             cursor = page.next
             pages += 1

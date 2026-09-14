@@ -9,6 +9,7 @@ struct RootView: View {
     @State private var selectedTab = 0
     @State private var devicesPath = NavigationPath()
     @State private var clientsPath = NavigationPath()
+    @State private var selectedClient: CentralClient?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -94,6 +95,9 @@ struct RootView: View {
                     .navigationDestination(for: CentralSwitch.self) { sw in
                         SwitchDetailView(sw: sw, apiClient: apiClient)
                     }
+                    .navigationDestination(for: CentralClient.self) { client in
+                        ClientDetailView(client: client, apiClient: apiClient)
+                    }
             }
         }
     }
@@ -102,9 +106,15 @@ struct RootView: View {
     private var clientsTab: some View {
         if sizeClass == .regular {
             SplitTabView {
-                ClientsView(apiClient: apiClient)
+                ClientsView(apiClient: apiClient, onClientSelected: { client in
+                    selectedClient = client
+                })
             } content: {
-                Text("Select a client").foregroundColor(.secondary)
+                if let selectedClient {
+                    ClientDetailView(client: selectedClient, apiClient: apiClient)
+                } else {
+                    Text("Select a client").foregroundColor(.secondary)
+                }
             }
         } else {
             NavigationStack(path: $clientsPath) {

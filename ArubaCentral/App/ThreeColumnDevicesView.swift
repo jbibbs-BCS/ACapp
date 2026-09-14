@@ -4,6 +4,16 @@ import Combine
 final class ThreeColumnCoordinator: ObservableObject {
     @Published var selectedSiteName: String?
     @Published var selectedDeviceSerial: String?
+    @Published var selectedClient: CentralClient?
+
+    func selectDevice(serial: String?) {
+        selectedDeviceSerial = serial
+        selectedClient = nil
+    }
+
+    func selectClient(_ client: CentralClient) {
+        selectedClient = client
+    }
 }
 
 struct ThreeColumnDevicesView: View {
@@ -51,7 +61,7 @@ struct ThreeColumnDevicesView: View {
     private var deviceListColumn: some View {
         if let siteName = coordinator.selectedSiteName {
             let devices = viewModel.devices(forSite: siteName)
-            List(devices, id: \.serial, selection: $coordinator.selectedDeviceSerial) { device in
+            List(devices, id: \.serial, selection: selectedDeviceBinding) { device in
                 HStack {
                     Image(systemName: device.deviceType == .ap ? "wifi" : "server.rack")
                         .foregroundStyle(.secondary)
@@ -77,11 +87,15 @@ struct ThreeColumnDevicesView: View {
 
     @ViewBuilder
     private var deviceDetailColumn: some View {
-        if let serial = coordinator.selectedDeviceSerial,
+        if let client = coordinator.selectedClient {
+            ClientDetailView(client: client, apiClient: viewModel.apiClient)
+        } else if let serial = coordinator.selectedDeviceSerial,
            let device = viewModel.device(withSerial: serial) {
             switch device {
             case .ap(let ap):
-                APDetailView(ap: ap, apiClient: viewModel.apiClient)
+                APDetailView(ap: ap, apiClient: viewModel.apiClient) { client in
+                    coordinator.selectClient(client)
+                }
             case .switch_(let sw):
                 SwitchDetailView(sw: sw, apiClient: viewModel.apiClient)
             case .stack(let stack):
@@ -97,5 +111,12 @@ struct ThreeColumnDevicesView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private var selectedDeviceBinding: Binding<String?> {
+        Binding(
+            get: { coordinator.selectedDeviceSerial },
+            set: { coordinator.selectDevice(serial: $0) }
+        )
     }
 }

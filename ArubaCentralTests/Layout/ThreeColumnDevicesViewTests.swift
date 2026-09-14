@@ -31,4 +31,37 @@ final class ThreeColumnDevicesViewTests: XCTestCase {
         let coordinator = ThreeColumnCoordinator()
         XCTAssertNil(coordinator.selectedDeviceSerial)
     }
+
+    func test_selectedClient_startsNil() {
+        let coordinator = ThreeColumnCoordinator()
+        XCTAssertNil(coordinator.selectedClient)
+    }
+
+    func test_selectingDevice_clearsSelectedClient() {
+        let coordinator = ThreeColumnCoordinator()
+        coordinator.selectClient(makeClient())
+
+        coordinator.selectDevice(serial: "AP1")
+
+        XCTAssertEqual(coordinator.selectedDeviceSerial, "AP1")
+        XCTAssertNil(coordinator.selectedClient)
+    }
+
+    private func makeClient() -> CentralClient {
+        CentralClient(
+            macAddress: "aa:bb:cc:dd:ee:ff",
+            name: "Test Client",
+            ipAddress: "192.0.2.1",
+            connectionType: .wireless,
+            associatedDeviceSerial: "AP1",
+            site: "HQ",
+            ssid: "Corp",
+            vlan: nil,
+            port: nil,
+            signalStrength: nil,
+            txDataRate: nil,
+            rxDataRate: nil,
+            connectedAt: nil
+        )
+    }
 }

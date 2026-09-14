@@ -3,9 +3,13 @@ import SwiftUI
 struct APDetailView: View {
     @StateObject private var viewModel: APDetailViewModel
     @State private var selectedTab = 0
+    private let onClientSelected: ((CentralClient) -> Void)?
 
-    init(ap: AccessPoint, apiClient: CentralAPIClientProtocol) {
+    init(ap: AccessPoint,
+         apiClient: CentralAPIClientProtocol,
+         onClientSelected: ((CentralClient) -> Void)? = nil) {
         _viewModel = StateObject(wrappedValue: APDetailViewModel(ap: ap, apiClient: apiClient))
+        self.onClientSelected = onClientSelected
     }
 
     var body: some View {
@@ -103,12 +107,26 @@ struct APDetailView: View {
             }
         } else {
             List(clients) { client in
-                APClientRowView(client: client)
+                clientRow(client)
                     .listRowBackground(Color.cardBackground)
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Color.appBackground)
+        }
+    }
+
+    @ViewBuilder
+    private func clientRow(_ client: CentralClient) -> some View {
+        if let onClientSelected {
+            Button { onClientSelected(client) } label: {
+                APClientRowView(client: client)
+            }
+            .buttonStyle(.plain)
+        } else {
+            NavigationLink(value: client) {
+                APClientRowView(client: client)
+            }
         }
     }
 

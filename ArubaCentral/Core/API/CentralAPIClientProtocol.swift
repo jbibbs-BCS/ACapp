@@ -18,7 +18,8 @@ protocol CentralAPIClientProtocol: AnyObject {
     func fetchStackMembers(serial: String) async throws -> [StackMember]
 
     // Clients
-    func fetchClients(site: String?, search: String?, limit: Int, next: String?) async throws -> PaginatedResponse<CentralClient>
+    func fetchClients(site: String?, limit: Int, next: String?) async throws -> PaginatedResponse<CentralClient>
+    func fetchClientDetail(macAddress: String) async throws -> CentralClient
 
     // Alerts
     func fetchAlerts(limit: Int, next: String?) async throws -> PaginatedResponse<CentralAlert>

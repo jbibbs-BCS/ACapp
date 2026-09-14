@@ -90,6 +90,23 @@ final class ClientSearchViewModelTests: XCTestCase {
         XCTAssertEqual(mockClient.fetchClientsCallCount, 2)
     }
 
+    func testRefreshWithEmptyQueryInvalidatesCurrentScopeCache() async {
+        mockClient.queuedClientsResults = [
+            .success(.of([client(name: "Original Josh", site: "HQ")])),
+            .success(.of([client(name: "Refreshed Josh", site: "HQ")]))
+        ]
+        sut.query = "Josh"
+        await waitForLoadedResults()
+
+        sut.clear()
+        await sut.refresh()
+        sut.query = "Josh"
+        await waitForLoadedResults()
+
+        XCTAssertEqual(sut.results.value?.first?.name, "Refreshed Josh")
+        XCTAssertEqual(mockClient.fetchClientsCallCount, 2)
+    }
+
     func testCompleteMACUsesDetailLookupBeforeIndexFetch() async {
         let exactClient = client(macAddress: "aa:bb:cc:dd:ee:ff", name: "Josh", site: "HQ")
         mockClient.clientDetailResult = .success(exactClient)

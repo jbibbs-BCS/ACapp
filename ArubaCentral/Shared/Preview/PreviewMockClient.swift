@@ -108,8 +108,15 @@ final class PreviewMockClient: CentralAPIClientProtocol {
 
     // MARK: - Clients
 
-    func fetchClients(site: String?, search: String?, limit: Int, next: String?) async throws -> PaginatedResponse<CentralClient> {
+    func fetchClients(site: String?, limit: Int, next: String?) async throws -> PaginatedResponse<CentralClient> {
         PaginatedResponse(items: [], total: 0, next: nil)
+    }
+
+    func fetchClientDetail(macAddress: String) async throws -> CentralClient {
+        CentralClient(macAddress: macAddress, name: "Preview Client", ipAddress: "192.0.2.10",
+                      connectionType: .wireless, associatedDeviceSerial: nil, site: "HQ Campus",
+                      ssid: nil, vlan: nil, port: nil, signalStrength: nil, txDataRate: nil,
+                      rxDataRate: nil, connectedAt: nil)
     }
 
     // MARK: - Alerts

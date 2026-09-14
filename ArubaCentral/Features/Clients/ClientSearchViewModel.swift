@@ -44,6 +44,7 @@ final class ClientSearchViewModel: ObservableObject {
         searchTask?.cancel()
         let currentScope = scope
         let currentQuery = query
+        cache.removeValue(forKey: currentScope)
         guard isSearchable(currentQuery) else {
             results = .idle
             return

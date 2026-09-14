@@ -40,8 +40,7 @@ final class ClientsViewModel: ObservableObject {
         var cursor: String? = nil
         do {
             repeat {
-                let page = try await client.fetchClients(site: site, search: nil,
-                                                         limit: pageSize, next: cursor)
+                let page = try await client.fetchClients(site: site, limit: pageSize, next: cursor)
                 all.append(contentsOf: page.items)
                 cursor = page.next
                 clientsState = .loaded(all)

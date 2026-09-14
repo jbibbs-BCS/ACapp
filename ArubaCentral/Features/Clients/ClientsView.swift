@@ -3,16 +3,19 @@ import SwiftUI
 struct ClientsView: View {
     private let apiClient: CentralAPIClientProtocol
     @StateObject private var viewModel: ClientsViewModel
-    @StateObject private var searchVM: GlobalSearchViewModel
+    @StateObject private var searchVM: ClientSearchViewModel
     @State private var showingSitePicker = false
     @Binding private var searchPath: NavigationPath
+    private let onClientSelected: ((CentralClient) -> Void)?
 
     init(apiClient: CentralAPIClientProtocol,
-         searchPath: Binding<NavigationPath> = .constant(NavigationPath())) {
+         searchPath: Binding<NavigationPath> = .constant(NavigationPath()),
+         onClientSelected: ((CentralClient) -> Void)? = nil) {
         self.apiClient = apiClient
         _viewModel = StateObject(wrappedValue: ClientsViewModel(apiClient: apiClient))
-        _searchVM  = StateObject(wrappedValue: GlobalSearchViewModel(apiClient: apiClient))
+        _searchVM  = StateObject(wrappedValue: ClientSearchViewModel(apiClient: apiClient))
         _searchPath = searchPath
+        self.onClientSelected = onClientSelected
     }
 
     var body: some View {
@@ -47,11 +50,11 @@ struct ClientsView: View {
         .toolbarBackground(Color.navBackground, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .searchable(text: $searchVM.query, prompt: "IP, MAC, or hostname")
+        .searchable(text: $searchVM.query, prompt: "Username, MAC, or IP")
         .overlay(alignment: .top) {
             if !searchVM.query.isEmpty {
-                SearchResultsOverlay(viewModel: searchVM) { result in
-                    handleClientSearchSelection(result)
+                ClientSearchResultsOverlay(viewModel: searchVM) { client in
+                    handleClientSearchSelection(client)
                 }
                 .padding(.top, 8)
             }
@@ -59,11 +62,17 @@ struct ClientsView: View {
         .toolbar { sitePickerToolbar }
         .sheet(isPresented: $showingSitePicker) {
             SitePickerSheet(sites: viewModel.sites) { site in
-                Task { await viewModel.selectSite(site) }
+                Task {
+                    searchVM.setScope(siteName: site)
+                    await viewModel.selectSite(site)
+                }
                 showingSitePicker = false
             }
         }
-        .refreshable { await viewModel.refresh() }
+        .refreshable {
+            await viewModel.refresh()
+            await searchVM.refresh()
+        }
         .task { await viewModel.loadSites() }
     }
 
@@ -102,9 +111,7 @@ struct ClientsView: View {
         if !viewModel.wirelessClients.isEmpty {
             Section("Wireless (\(viewModel.wirelessClients.count))") {
                 ForEach(viewModel.wirelessClients) { client in
-                    NavigationLink(value: client) {
-                        ClientRowView(client: client)
-                    }
+                    clientNavigationRow(client)
                 }
             }
             .listRowBackground(Color.cardBackground)
@@ -116,9 +123,7 @@ struct ClientsView: View {
         if !viewModel.wiredClients.isEmpty {
             Section("Wired (\(viewModel.wiredClients.count))") {
                 ForEach(viewModel.wiredClients) { client in
-                    NavigationLink(value: client) {
-                        ClientRowView(client: client)
-                    }
+                    clientNavigationRow(client)
                 }
             }
             .listRowBackground(Color.cardBackground)
@@ -137,10 +142,26 @@ struct ClientsView: View {
         }
     }
 
-    private func handleClientSearchSelection(_ result: SearchResult) {
-        searchVM.query = ""
-        if case .client(let client) = result {
+    private func handleClientSearchSelection(_ client: CentralClient) {
+        searchVM.clear()
+        if let onClientSelected {
+            onClientSelected(client)
+        } else {
             searchPath.append(client)
+        }
+    }
+
+    @ViewBuilder
+    private func clientNavigationRow(_ client: CentralClient) -> some View {
+        if let onClientSelected {
+            Button { onClientSelected(client) } label: {
+                ClientRowView(client: client)
+            }
+            .buttonStyle(.plain)
+        } else {
+            NavigationLink(value: client) {
+                ClientRowView(client: client)
+            }
         }
     }
 }
