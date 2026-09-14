@@ -3,12 +3,14 @@ import SwiftUI
 struct APDetailView: View {
     @StateObject private var viewModel: APDetailViewModel
     @State private var selectedTab = 0
+    private let apiClient: CentralAPIClientProtocol
     private let onClientSelected: ((CentralClient) -> Void)?
 
     init(ap: AccessPoint,
          apiClient: CentralAPIClientProtocol,
          onClientSelected: ((CentralClient) -> Void)? = nil) {
         _viewModel = StateObject(wrappedValue: APDetailViewModel(ap: ap, apiClient: apiClient))
+        self.apiClient = apiClient
         self.onClientSelected = onClientSelected
     }
 
@@ -124,7 +126,9 @@ struct APDetailView: View {
             }
             .buttonStyle(.plain)
         } else {
-            NavigationLink(value: client) {
+            NavigationLink {
+                ClientDetailView(client: client, apiClient: apiClient)
+            } label: {
                 APClientRowView(client: client)
             }
         }
