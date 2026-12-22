@@ -88,8 +88,10 @@ struct ThreeColumnDevicesView: View {
     @ViewBuilder
     private var deviceDetailColumn: some View {
         if let client = coordinator.selectedClient {
-            ClientDetailView(client: client, apiClient: viewModel.apiClient)
-                .id(client.id)
+            NavigationStack {
+                ClientDetailView(client: client, apiClient: viewModel.apiClient)
+            }
+            .id(client.id)
         } else if let serial = coordinator.selectedDeviceSerial,
            let device = viewModel.device(withSerial: serial) {
             switch device {

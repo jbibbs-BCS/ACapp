@@ -127,8 +127,10 @@ struct RootView: View {
                 })
             } content: {
                 if let selectedClient {
-                    ClientDetailView(client: selectedClient, apiClient: apiClient)
-                        .id(selectedClient.id)
+                    NavigationStack {
+                        ClientDetailView(client: selectedClient, apiClient: apiClient)
+                    }
+                    .id(selectedClient.id)
                 } else {
                     Text("Select a client").foregroundColor(.secondary)
                 }

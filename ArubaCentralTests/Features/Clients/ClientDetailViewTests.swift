@@ -60,6 +60,30 @@ final class ClientDetailViewTests: XCTestCase {
         XCTAssertEqual(sut.connectedDeviceName, "Core-Switch-01")
     }
 
+    func testClientOnAStackMemberLinksToTheStacksConductor() async {
+        let conductor = makeStackSwitch("SW-SN000", role: "Conductor")
+        let member    = makeStackSwitch("SW-SN001", role: "Member")
+        mockClient.switchesResult = .success(.of([conductor, member]))
+        sut = ClientDetailViewModel(client: wiredClient, apiClient: mockClient)
+        await sut.load()
+        guard case .switch_(let sw) = sut.connectedDevice else { return XCTFail("Expected a switch") }
+        XCTAssertEqual(sw.serial, "SW-SN000")
+        XCTAssertEqual(sw.stackId, "STACK-1")
+        XCTAssertEqual(mockClient.lastSiteFilter, "HQ")
+    }
+
+    func testUnknownDeviceLeavesNoLink() async {
+        sut = ClientDetailViewModel(client: wirelessClient, apiClient: mockClient)
+        await sut.load()
+        XCTAssertNil(sut.connectedDevice)
+    }
+
+    private func makeStackSwitch(_ serial: String, role: String) -> CentralSwitch {
+        CentralSwitch(serial: serial, name: "Stack", model: "6300M", status: .up, ipAddress: nil,
+                      macAddress: nil, firmware: nil, uptime: nil, site: "HQ",
+                      stackId: "STACK-1", switchRole: role)
+    }
+
     func testLoadDoesNothingWhenNoSerial() async {
         let clientWithNoSerial = CentralClient(
             macAddress: "cc:33", name: nil, ipAddress: nil,
