@@ -45,13 +45,26 @@ final class AlertsViewModel: ObservableObject {
     }
 
     func acknowledge(alertId: String) async {
+        guard case .loaded(let loaded) = alertsState,
+              let target = loaded.first(where: { $0.id == alertId }) else { return }
+        guard let key = target.key else {
+            actionError = .actionFailed("Central didn't provide the key needed to clear this alert.")
+            return
+        }
+        // Central clears by key. HPE's sample data shows two alerts sharing one, so never
+        // clear more than the alert the user picked.
+        guard !loaded.contains(where: { $0.id != alertId && $0.key == key && !$0.isCleared }) else {
+            actionError = .actionFailed("Other active alerts share this alert's key, so clearing it here "
+                + "would clear them too. Clear it in Central instead.")
+            return
+        }
         do {
-            try await client.clearAlert(alertId: alertId)
+            try await client.clearAlert(key: key)
             // Update locally — mark as cleared without a full refetch
             if case .loaded(let alerts) = alertsState {
                 let updated = alerts.map { alert in
                     guard alert.id == alertId else { return alert }
-                    return CentralAlert(id: alert.id, name: alert.name,
+                    return CentralAlert(id: alert.id, key: alert.key, name: alert.name,
                                         severity: alert.severity,
                                         description: alert.description,
                                         deviceSerial: alert.deviceSerial,

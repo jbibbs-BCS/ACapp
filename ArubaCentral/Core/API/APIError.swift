@@ -5,6 +5,8 @@ enum APIError: Error, Equatable {
     case forbidden
     case rateLimited
     case serverError(Int)
+    /// Central refused or failed an action and said why.
+    case actionFailed(String)
     case networkError
     case decodingError
     case sessionExpired
@@ -23,6 +25,8 @@ enum APIError: Error, Equatable {
             return "Too many requests. Please wait a moment and try again."
         case .serverError(let code):
             return "Server error (\(code)). Please try again."
+        case .actionFailed(let message):
+            return message
         case .networkError:
             return "No network connection."
         case .decodingError:

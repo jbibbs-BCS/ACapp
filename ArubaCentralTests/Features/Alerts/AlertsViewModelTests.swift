@@ -58,6 +58,19 @@ final class AlertsViewModelTests: XCTestCase {
         await sut.load()
         await sut.acknowledge(alertId: "a1")
         XCTAssertEqual(mockClient.clearAlertCallCount, 1)
+        XCTAssertEqual(mockClient.lastClearedAlertKey, "key-a1", "Central takes the key, not the id")
+    }
+
+    func testAcknowledgeRefusesWhenAnotherActiveAlertSharesTheKey() async {
+        mockClient.alertsResult = .success(.of([
+            makeAlert("a1", cleared: false, key: "shared"),
+            makeAlert("a2", cleared: false, key: "shared"),
+        ]))
+        await sut.load()
+        await sut.acknowledge(alertId: "a1")
+        XCTAssertEqual(mockClient.clearAlertCallCount, 0)
+        XCTAssertNotNil(sut.actionError)
+        XCTAssertEqual(sut.unacknowledgedCount, 2)
     }
 
     func testAcknowledgeMarksAlertClearedLocally() async {
@@ -126,8 +139,8 @@ final class AlertsViewModelTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeAlert(_ id: String, cleared: Bool) -> CentralAlert {
-        CentralAlert(id: id, name: "AP Down", severity: .critical,
+    private func makeAlert(_ id: String, cleared: Bool, key: String? = nil) -> CentralAlert {
+        CentralAlert(id: id, key: key ?? "key-\(id)", name: "AP Down", severity: .critical,
                      description: "AP unreachable", deviceSerial: "SN001",
                      siteName: "HQ", createdAt: Date(), isCleared: cleared)
     }
