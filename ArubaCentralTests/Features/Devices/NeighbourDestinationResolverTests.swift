@@ -26,13 +26,13 @@ final class NeighbourDestinationResolverTests: XCTestCase {
             .resolve(neighbour: client.macAddress, role: "Access Point")
 
         XCTAssertEqual(result, .client(client))
-        XCTAssertEqual(apiClient.searchDevicesCallCount, 0)
+        XCTAssertEqual(apiClient.fetchAPsCallCount, 0)
     }
 
     func testAPMatchFollowsMissingClient() async throws {
         let ap = makeAP()
         apiClient.clientDetailResult = .failure(.serverError(404))
-        apiClient.searchDevicesResult = .success([.ap(ap)])
+        apiClient.apsResult = .success(.of([ap]))
 
         let result = try await NeighbourDestinationResolver(apiClient: apiClient)
             .resolve(neighbour: ap.macAddress)
@@ -40,9 +40,43 @@ final class NeighbourDestinationResolverTests: XCTestCase {
         XCTAssertEqual(result, .accessPoint(ap))
     }
 
+    func testAPMatchesWhenNeighbourMACUsesAnotherFormat() async throws {
+        let ap = makeAP()
+        apiClient.clientDetailResult = .failure(.serverError(404))
+        apiClient.apsResult = .success(.of([ap]))
+
+        for neighbour in ["112233445566", "11-22-33-44-55-66", "1122.3344.5566"] {
+            let result = try await NeighbourDestinationResolver(apiClient: apiClient)
+                .resolve(neighbour: neighbour)
+            XCTAssertEqual(result, .accessPoint(ap), "Expected a match for \(neighbour)")
+        }
+        XCTAssertEqual(apiClient.searchDevicesCallCount, 0, "Only the AP list should be read")
+    }
+
+    func testAPNameWithTwelveHexLettersIsNotTreatedAsMAC() async throws {
+        let ap = makeAP(name: "AP-CAFE-FACADE-1")
+        apiClient.apsResult = .success(.of([ap]))
+
+        let result = try await NeighbourDestinationResolver(apiClient: apiClient)
+            .resolve(neighbour: ap.name, role: "AP")
+
+        XCTAssertEqual(result, .accessPoint(ap))
+        XCTAssertEqual(apiClient.fetchClientDetailCallCount, 0)
+    }
+
+    func testAPLookupStopsAtPageCap() async throws {
+        apiClient.apsResult = .success(PaginatedResponse(items: [], total: nil, next: "more"))
+
+        let result = try await NeighbourDestinationResolver(apiClient: apiClient)
+            .resolve(neighbour: "AP-Lobby", role: "AP")
+
+        XCTAssertNil(result)
+        XCTAssertEqual(apiClient.fetchAPsCallCount, 50)
+    }
+
     func testUnknownMACDoesNotResolve() async throws {
         apiClient.clientDetailResult = .failure(.serverError(404))
-        apiClient.searchDevicesResult = .success([])
+        apiClient.apsResult = .success(.empty())
 
         let result = try await NeighbourDestinationResolver(apiClient: apiClient)
             .resolve(neighbour: "aa:bb:cc:dd:ee:ff")
@@ -52,7 +86,7 @@ final class NeighbourDestinationResolverTests: XCTestCase {
 
     func testUniqueAccessPointNameResolvesToAccessPoint() async throws {
         let ap = makeAP()
-        apiClient.searchDevicesResult = .success([.ap(ap)])
+        apiClient.apsResult = .success(.of([ap]))
 
         let result = try await NeighbourDestinationResolver(apiClient: apiClient)
             .resolve(neighbour: "ap-lOBBY", role: "Access Point")
@@ -65,7 +99,7 @@ final class NeighbourDestinationResolverTests: XCTestCase {
         let second = AccessPoint(serial: "AP2", name: "ap-lobby", model: "AP-635", status: .up,
                                  ipAddress: "192.0.2.3", macAddress: "22:33:44:55:66:77", firmware: nil,
                                  uptime: nil, site: "HQ", clientCount: 0)
-        apiClient.searchDevicesResult = .success([.ap(first), .ap(second)])
+        apiClient.apsResult = .success(.of([first, second]))
 
         let result = try await NeighbourDestinationResolver(apiClient: apiClient)
             .resolve(neighbour: "Ap-LoBbY", role: "Access Point")
@@ -74,7 +108,7 @@ final class NeighbourDestinationResolverTests: XCTestCase {
     }
 
     func testPartialAccessPointNameDoesNotResolve() async throws {
-        apiClient.searchDevicesResult = .success([.ap(makeAP())])
+        apiClient.apsResult = .success(.of([makeAP()]))
 
         let result = try await NeighbourDestinationResolver(apiClient: apiClient)
             .resolve(neighbour: "AP", role: "Access Point")
@@ -88,7 +122,7 @@ final class NeighbourDestinationResolverTests: XCTestCase {
 
         XCTAssertNil(result)
         XCTAssertEqual(apiClient.fetchClientDetailCallCount, 0)
-        XCTAssertEqual(apiClient.searchDevicesCallCount, 0)
+        XCTAssertEqual(apiClient.fetchAPsCallCount, 0)
     }
 
     func testCompactAccessPointRoleIsActionable() {

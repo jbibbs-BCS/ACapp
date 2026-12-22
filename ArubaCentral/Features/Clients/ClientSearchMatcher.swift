@@ -10,7 +10,20 @@ enum ClientSearchMatcher {
     }
 
     nonisolated static func isCompleteMAC(_ value: String) -> Bool {
-        normalizedMAC(value).count == 12
+        // Names can contain twelve hex letters by chance; only accept MAC-style text.
+        isMACFormatted(value.trimmingCharacters(in: .whitespacesAndNewlines))
+            && normalizedMAC(value).count == 12
+    }
+
+    /// The hex digits of a full or partial MAC search term, or nil when the text reads
+    /// as a name, an IP address or a short plain number.
+    nonisolated static func macSearchTerm(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isMACFormatted(trimmed),
+              !isDottedNumericTerm(trimmed),
+              !isBareDecimalShortTerm(trimmed) else { return nil }
+        let mac = normalizedMAC(trimmed)
+        return mac.isEmpty ? nil : mac
     }
 
     nonisolated static func rankedMatches(
@@ -21,10 +34,7 @@ enum ClientSearchMatcher {
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedQuery.isEmpty, limit > 0 else { return [] }
 
-        let macQuery = normalizedMAC(trimmedQuery)
-        let isMACTerm = trimmedQuery.unicodeScalars.allSatisfy {
-            isHexadecimal($0) || ".:- ".unicodeScalars.contains($0)
-        } && !isDottedNumericTerm(trimmedQuery) && !isBareDecimalShortTerm(trimmedQuery)
+        let macQuery = macSearchTerm(trimmedQuery)
         let textQuery = folded(trimmedQuery)
 
         let sortedCandidates = clients.compactMap { client -> (client: CentralClient, rank: Int, mac: String, name: String)? in
@@ -33,7 +43,7 @@ enum ClientSearchMatcher {
             let ipAddress = client.ipAddress ?? ""
             let rank: Int?
 
-            if isMACTerm, !macQuery.isEmpty {
+            if let macQuery {
                 if mac == macQuery {
                     rank = 0
                 } else if mac.hasPrefix(macQuery) {
@@ -79,6 +89,12 @@ enum ClientSearchMatcher {
 
     private nonisolated static func folded(_ value: String) -> String {
         value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+    }
+
+    private nonisolated static func isMACFormatted(_ value: String) -> Bool {
+        value.unicodeScalars.allSatisfy {
+            isHexadecimal($0) || ".:- ".unicodeScalars.contains($0)
+        }
     }
 
     private nonisolated static func isHexadecimal(_ scalar: UnicodeScalar) -> Bool {

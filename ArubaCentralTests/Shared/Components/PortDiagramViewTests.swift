@@ -34,6 +34,27 @@ final class PortDiagramViewTests: XCTestCase {
                         neighbour: nil, txBytes: nil, rxBytes: nil)
     }
 
+    func testPortIdDropsSwitchSerial() {
+        XCTAssertEqual(port("CN12345678:1/1/4").portId, "1/1/4")
+        XCTAssertEqual(port("CN12345678:A3").portId, "A3")
+        XCTAssertEqual(port("CN12345678:1/1/49:1").portId, "1/1/49:1")
+    }
+
+    func testPortIdWithoutSerialIsUnchanged() {
+        ["1/1/4", "24", "A3", "1/1/49:1", "CN12345678:"].forEach {
+            XCTAssertEqual(port($0).portId, $0)
+        }
+    }
+
+    func testIdentityKeepsTheFullInterfaceId() {
+        XCTAssertNotEqual(port("CN11111111:1").id, port("CN22222222:1").id)
+    }
+
+    func testGroupedByMemberIgnoresSwitchSerial() {
+        let groups = PortDiagramLayout.groupedByMember([port("CN12345678:1/1"), port("CN12345678:2/1")])
+        XCTAssertEqual(groups.map(\.member), ["1", "2"])
+    }
+
     func testGroupedByMemberSeparatesStackMembers() {
         let ports = [port("1/1"), port("1/2"), port("2/1"), port("2/2"), port("2/3")]
         let groups = PortDiagramLayout.groupedByMember(ports)

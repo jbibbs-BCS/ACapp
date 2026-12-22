@@ -161,8 +161,7 @@ struct SiteCardView: View {
                 // Stat row
                 HStack(spacing: 0) {
                     statCell(
-                        value: Text("\(site.upDeviceCount)").foregroundStyle(Color.healthGood)
-                             + Text("/\(site.deviceCount)").foregroundStyle(Color.primary),
+                        value: devicesValue,
                         label: "DEVICES",
                         icon: "network"
                     )
@@ -201,6 +200,12 @@ struct SiteCardView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(site.name), health \(site.healthPct) percent, \(site.upDeviceCount) of \(site.deviceCount) devices up, \(site.clientCount) clients, \(site.alertCount) alerts")
+    }
+
+    private var devicesValue: Text {
+        let up = Text("\(site.upDeviceCount)").foregroundStyle(Color.healthGood)
+        let total = Text("/\(site.deviceCount)").foregroundStyle(Color.primary)
+        return Text("\(up)\(total)")
     }
 
     private func statCell(value: Text, label: String, icon: String) -> some View {

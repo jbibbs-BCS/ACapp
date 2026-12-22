@@ -39,9 +39,11 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     private static let pathSegmentAllowed = CharacterSet(charactersIn:
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
-    // Hard cap on search pagination (A-4): 50 pages × 100 = 5,000 items. Prevents a hostile
-    // or looping `next` cursor from driving an unbounded fetch / memory-exhaustion DoS.
+    // Hard cap on search pagination (A-4). Prevents a hostile or looping `next` cursor from
+    // driving an unbounded fetch / memory-exhaustion DoS. Clients use larger pages: at 100
+    // per page the cap silently cut a big tenant off at 5,000 clients.
     private static let maxSearchPages = 50
+    private static let clientSearchPageSize = 1_000
 
     /// Percent-encode one variable path segment; reject empty. (A-2)
     private func pathSegment(_ raw: String) throws -> String {
@@ -499,26 +501,37 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     // MARK: - Search
 
     func searchDevices(query: String) async throws -> [SearchResult] {
-        let q = query.lowercased()
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return [] }
+        // Match MACs in any format. Shorter terms keep the plain text match, so a two-letter
+        // name search doesn't also match digits that merely straddle two octets.
+        let macTerm = ClientSearchMatcher.macSearchTerm(q).flatMap { $0.count >= 4 ? $0 : nil }
+
+        func matches(name: String?, ipAddress: String?, macAddress: String?) -> Bool {
+            if (name ?? "").lowercased().contains(q) || (ipAddress ?? "").contains(q) { return true }
+            guard let macAddress else { return false }
+            if macAddress.lowercased().contains(q) { return true }
+            guard let macTerm else { return false }
+            return ClientSearchMatcher.normalizedMAC(macAddress).contains(macTerm)
+        }
+
         async let apsFetch      = fetchAllPages_APs()
         async let switchesFetch = fetchAllPages_Switches()
         async let clientsFetch  = fetchAllPages_Clients()
         let (aps, switches, clients) = try await (apsFetch, switchesFetch, clientsFetch)
-        return aps.filter {
-                    $0.name.lowercased().contains(q) ||
-                    ($0.ipAddress ?? "").contains(q) ||
-                    $0.macAddress.lowercased().contains(q)
-               }.map { .ap($0) }
-             + switches.filter {
-                    $0.name.lowercased().contains(q) ||
-                    ($0.ipAddress ?? "").contains(q) ||
-                    ($0.macAddress ?? "").lowercased().contains(q)
-               }.map { .switch_($0) }
-             + clients.filter {
-                    ($0.name ?? "").lowercased().contains(q) ||
-                    ($0.ipAddress ?? "").contains(q) ||
-                    $0.macAddress.lowercased().contains(q)
-               }.map { .client($0) }
+
+        var results: [SearchResult] = []
+        for ap in aps where matches(name: ap.name, ipAddress: ap.ipAddress, macAddress: ap.macAddress) {
+            results.append(.ap(ap))
+        }
+        for sw in switches where matches(name: sw.name, ipAddress: sw.ipAddress, macAddress: sw.macAddress) {
+            results.append(.switch_(sw))
+        }
+        for client in clients
+        where matches(name: client.name, ipAddress: client.ipAddress, macAddress: client.macAddress) {
+            results.append(.client(client))
+        }
+        return results
     }
 
     private func fetchAllPages_APs() async throws -> [AccessPoint] {
@@ -552,7 +565,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         var cursor: String? = nil
         var pages = 0
         repeat {
-            let page = try await fetchClients(site: nil, limit: 100, next: cursor)
+            let page = try await fetchClients(site: nil, limit: Self.clientSearchPageSize, next: cursor)
             all.append(contentsOf: page.items)
             cursor = page.next
             pages += 1

@@ -50,12 +50,15 @@ final class ClientSearchViewModelTests: XCTestCase {
     }
 
     func testSecondQueryUsesCacheWithoutAnotherListFetch() async {
-        mockClient.clientsResult = .success(.of([client(name: "Josh", site: "HQ")]))
+        mockClient.clientsResult = .success(.of([
+            client(name: "Josh", site: "HQ"),
+            client(macAddress: "11:22:33:44:55:66", name: "Jane", site: "HQ")
+        ]))
 
         sut.query = "Josh"
-        await waitForLoadedResults()
-        sut.query = "osh"
-        await waitForLoadedResults()
+        await waitForResults(named: ["Josh"])
+        sut.query = "Jane"
+        await waitForResults(named: ["Jane"])
 
         XCTAssertEqual(mockClient.fetchClientsCallCount, 1)
     }
@@ -133,19 +136,22 @@ final class ClientSearchViewModelTests: XCTestCase {
     }
 
     func testOlderCancelledSearchCannotReplaceNewerResults() async {
-        mockClient.clientsDelay = 0.25
+        // The older fetch must outlast the second query's 400 ms debounce, or it finishes
+        // before it is cancelled and its list is (correctly) cached for the new query.
+        mockClient.clientsDelay = 0.8
         mockClient.clientsDelayIgnoresCancellation = true
         mockClient.queuedClientsResults = [
             .success(.of([client(name: "Older Josh", site: "HQ")])),
             .success(.of([client(name: "Newer Jane", site: "HQ")]))
         ]
         sut.query = "Josh"
-        try? await Task.sleep(nanoseconds: 450_000_000)
+        try? await Task.sleep(nanoseconds: 550_000_000)
+        XCTAssertEqual(mockClient.fetchClientsCallCount, 1, "The older fetch should be in flight")
         sut.query = "Jane"
 
-        await waitForLoadedResults()
+        await waitForResults(named: ["Newer Jane"], timeout: 4)
 
-        XCTAssertEqual(sut.results.value?.map(\.name), ["Newer Jane"])
+        XCTAssertEqual(mockClient.fetchClientsCallCount, 2)
     }
 
     func testExpiredCacheRefetchesScope() async {
@@ -158,9 +164,8 @@ final class ClientSearchViewModelTests: XCTestCase {
         now = now.addingTimeInterval(301)
         sut.query = "Expired"
 
-        await waitForLoadedResults()
+        await waitForResults(named: ["Expired Josh"])
 
-        XCTAssertEqual(sut.results.value?.first?.name, "Expired Josh")
         XCTAssertEqual(mockClient.fetchClientsCallCount, 2)
     }
 
@@ -171,6 +176,17 @@ final class ClientSearchViewModelTests: XCTestCase {
             try? await Task.sleep(nanoseconds: 25_000_000)
         }
         XCTFail("Timed out waiting for loaded search results")
+    }
+
+    /// Use after a second query: the first query's results stay `.loaded` through the
+    /// debounce, so waiting for "any loaded results" would return too early.
+    private func waitForResults(named names: [String], timeout: TimeInterval = 2) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if sut.results.value?.compactMap(\.name) == names { return }
+            try? await Task.sleep(nanoseconds: 25_000_000)
+        }
+        XCTFail("Timed out waiting for \(names); got \(sut.results)")
     }
 
     private func client(
