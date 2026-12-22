@@ -41,6 +41,14 @@ struct APDetailView: View {
         } message: {
             Text(viewModel.actionError?.userMessage ?? "")
         }
+        .alert("Request Sent", isPresented: Binding(
+            get: { viewModel.actionNotice != nil },
+            set: { if !$0 { viewModel.actionNotice = nil } }
+        )) {
+            Button("OK") { viewModel.actionNotice = nil }
+        } message: {
+            Text(viewModel.actionNotice ?? "")
+        }
         .confirmationDialog("Reboot \(viewModel.ap.name)?",
                             isPresented: $viewModel.showingRebootConfirm,
                             titleVisibility: .visible) {

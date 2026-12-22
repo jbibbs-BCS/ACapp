@@ -7,6 +7,7 @@ final class APDetailViewModel: ObservableObject {
     @Published private(set) var radiosState:  LoadState<[Radio]>         = .idle
     @Published private(set) var clientsState: LoadState<[CentralClient]> = .idle
     @Published var actionError: APIError?   = nil
+    @Published var actionNotice: String?    = nil
     @Published var showingRebootConfirm     = false
     @Published var showingBlinkConfirm      = false
 
@@ -64,6 +65,7 @@ final class APDetailViewModel: ObservableObject {
     func rebootAP() async {
         do {
             try await client.rebootAP(serial: ap.serial)
+            actionNotice = "Central accepted the reboot. \(ap.name) should go offline shortly and then come back."
         } catch let error as APIError {
             actionError = error
         } catch {
@@ -74,6 +76,7 @@ final class APDetailViewModel: ObservableObject {
     func blinkLED() async {
         do {
             try await client.blinkAPLED(serial: ap.serial)
+            actionNotice = "Central accepted the request. The LED on \(ap.name) should start blinking shortly."
         } catch let error as APIError {
             actionError = error
         } catch {

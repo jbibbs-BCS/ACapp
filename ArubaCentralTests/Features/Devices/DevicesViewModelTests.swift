@@ -58,6 +58,15 @@ final class DevicesViewModelTests: XCTestCase {
         XCTAssertEqual(sut.devicesState.value?.count, 2)
     }
 
+    func testLoadReadsEveryPageOfAPs() async {
+        mockClient.queuedAPsResults = [
+            .success(PaginatedResponse(items: [makeAP("AP1")], total: 2, next: "2")),
+            .success(.of([makeAP("AP2")])),
+        ]
+        await sut.load()
+        XCTAssertEqual(sut.devicesState.value?.map(\.serial), ["AP1", "AP2"])
+    }
+
     // MARK: - Filter type
 
     func testFilterTypeAPShowsOnlyAPs() async {
