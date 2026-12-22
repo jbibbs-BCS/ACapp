@@ -40,8 +40,7 @@ struct RootView: View {
                     .tag(4)
             }
             .tabViewStyle(.tabBarOnly)
-            .toolbarBackground(Color.navBackground, for: .tabBar)
-            .tint(Color.brandOrange)
+            .tint(Color.brandAccent)
 
             if !networkMonitor.isConnected {
                 OfflineBannerView()
@@ -256,8 +255,7 @@ struct PreviewRootView: View {
                     .tabItem { Label("Settings", systemImage: "gear") }
             }
             .tabViewStyle(.tabBarOnly)
-            .toolbarBackground(Color.navBackground, for: .tabBar)
-            .tint(Color.brandOrange)
+            .tint(Color.brandAccent)
         }
     }
 }

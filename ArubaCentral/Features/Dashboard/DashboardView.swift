@@ -20,9 +20,6 @@ struct DashboardView: View {
         .background(Color.appBackground)
         .navigationTitle("Dashboard")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Color.navBackground, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationDestination(for: Site.self) { site in
             SiteDetailView(site: site, apiClient: apiClient)
         }
@@ -35,7 +32,7 @@ struct DashboardView: View {
             VStack(spacing: 16) {
                 Image(systemName: "building.2")
                     .font(.system(size: 48))
-                    .foregroundStyle(Color.brandOrange.opacity(0.6))
+                    .foregroundStyle(Color.brandAccent.opacity(0.6))
                 Text("No Sites")
                     .font(.headline)
                 Text("No sites found in your Central account.")
@@ -73,21 +70,12 @@ struct AlertSummaryCardView: View {
     let counts: AlertSummaryCounts
     let onTap: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 0) {
-                // 4pt leading bar
-                Rectangle()
-                    .fill(Color.brandOrange)
-                    .frame(width: 4)
-                    .clipShape(Capsule())
-                    .accessibilityHidden(true)
-
                 HStack {
                     Image(systemName: "bell.fill")
-                        .foregroundStyle(Color.brandOrange)
+                        .foregroundStyle(Color.brandAccent)
                         .font(.title3)
                         .padding(.leading, 10)
                     Text("Active Alerts")
@@ -97,7 +85,7 @@ struct AlertSummaryCardView: View {
                     Text("\(counts.total)")
                         .font(.title2.bold())
                         .monospacedDigit()
-                        .foregroundStyle(Color.brandOrange)
+                        .foregroundStyle(Color.brandAccent)
                     Image(systemName: "chevron.right")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
@@ -106,16 +94,7 @@ struct AlertSummaryCardView: View {
                 .padding(.vertical, 14)
             }
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Color.cardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(Color.cardBorder, lineWidth: 0.5)
-            )
-            .shadow(
-                color: colorScheme == .light ? .black.opacity(0.06) : .clear,
-                radius: 8, x: 0, y: 2
-            )
+            .cardStyle()
         }
         .buttonStyle(.plain)
     }
@@ -125,8 +104,6 @@ struct AlertSummaryCardView: View {
 
 struct SiteCardView: View {
     let site: Site
-
-    @Environment(\.colorScheme) private var colorScheme
 
     private var statusColor: Color { Color.healthColor(for: site.healthLevel) }
 
@@ -148,7 +125,7 @@ struct SiteCardView: View {
                         .monospacedDigit()
                         .foregroundStyle(statusColor)
                 }
-                .padding(.leading, 18) // extra leading for accent bar
+                .padding(.leading, 16)
                 .padding(.trailing, 16)
                 .padding(.top, 14)
                 .padding(.bottom, 12)
@@ -181,22 +158,8 @@ struct SiteCardView: View {
                 }
                 .padding(.vertical, 10)
             }
-            .background(Color.cardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(Color.cardBorder, lineWidth: 0.5)
-            )
-            .shadow(
-                color: colorScheme == .light ? .black.opacity(0.06) : .clear,
-                radius: 8, x: 0, y: 2
-            )
+            .cardStyle()
 
-            // 3pt leading health-color accent bar
-            RoundedRectangle(cornerRadius: 2)
-                .fill(statusColor)
-                .frame(width: 3)
-                .padding(.vertical, 2)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(site.name), health \(site.healthPct) percent, \(site.upDeviceCount) of \(site.deviceCount) devices up, \(site.clientCount) clients, \(site.alertCount) alerts")

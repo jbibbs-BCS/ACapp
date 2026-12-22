@@ -174,9 +174,9 @@ private struct APOverviewContent: View {
             }
             .listRowBackground(Color.cardBackground)
             Section("Status") {
-                LabeledContent("Status", value: ap.status == .up ? "Online" : "Offline")
+                LabeledContent("Status", value: ap.status.longLabel)
                 if let uptime = ap.uptime {
-                    LabeledContent("Uptime", value: uptimeString(uptime))
+                    LabeledContent("Uptime", value: UptimeText.short(uptime))
                 }
                 if let count = ap.clientCount {
                     LabeledContent("Clients", value: "\(count)")
@@ -207,14 +207,6 @@ private struct APOverviewContent: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Color.appBackground)
-    }
-
-    private func uptimeString(_ seconds: Int) -> String {
-        let d = seconds / 86400; let h = (seconds % 86400) / 3600
-        let m = (seconds % 3600) / 60
-        if d > 0 { return "\(d)d \(h)h \(m)m" }
-        if h > 0 { return "\(h)h \(m)m" }
-        return "\(m)m"
     }
 }
 

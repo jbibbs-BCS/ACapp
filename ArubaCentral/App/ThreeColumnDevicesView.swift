@@ -52,7 +52,7 @@ struct ThreeColumnDevicesView: View {
             }
         case .error(let err):
             Text(err.localizedDescription)
-                .foregroundColor(.red)
+                .foregroundStyle(Color.healthCritical)
                 .padding()
         }
     }

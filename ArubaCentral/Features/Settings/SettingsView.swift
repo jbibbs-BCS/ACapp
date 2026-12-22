@@ -35,9 +35,6 @@ struct SettingsView: View {
         .background(Color.appBackground)
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Color.navBackground, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar { keyboardToolbar }
         .scrollDismissesKeyboard(.interactively)
         // A-11: collapse a revealed secret when leaving the foreground so the
@@ -147,7 +144,7 @@ struct SettingsView: View {
             case .success(let expiry):
                 VStack(alignment: .trailing, spacing: 2) {
                     Label("Connected", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Color.healthGood)
                         .font(.caption.bold())
                     Text("Token valid until \(expiry.formatted(date: .omitted, time: .shortened))")
                         .font(.caption2)
@@ -155,7 +152,7 @@ struct SettingsView: View {
                 }
             case .failure(let error):
                 Label(error.userMessage, systemImage: "xmark.circle.fill")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.healthCritical)
                     .font(.caption)
                     .multilineTextAlignment(.trailing)
             }
@@ -200,6 +197,9 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section("About") {
+            BrandLogoView(height: 96)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
             LabeledContent("Version", value: appVersion)
             LabeledContent("Build",   value: buildNumber)
         }

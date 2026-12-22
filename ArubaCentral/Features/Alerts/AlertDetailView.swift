@@ -63,8 +63,8 @@ struct AlertDetailView: View {
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .foregroundStyle(.white)
-                            .background(Color.brandOrange, in: Capsule())
+                            .foregroundStyle(Color.onAccent)
+                            .background(Color.brandAccent, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .listRowBackground(Color.clear)

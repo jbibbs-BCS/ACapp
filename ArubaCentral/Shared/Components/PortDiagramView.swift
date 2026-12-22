@@ -46,7 +46,7 @@ extension PortStatus {
     var swiftUIColor: Color {
         switch self {
         case .up:       return .healthGood
-        case .down:     return Color(red: 0.420, green: 0.447, blue: 0.502) // #6B7280
+        case .down:     return Color.statusNeutral
         case .disabled: return .healthWarning
         }
     }
@@ -101,7 +101,7 @@ private struct PortLegendView: View {
     var body: some View {
         HStack(spacing: 12) {
             legendPill(color: .healthGood,   label: "Up")
-            legendPill(color: Color(red: 0.420, green: 0.447, blue: 0.502), label: "Down")
+            legendPill(color: Color.statusNeutral, label: "Down")
             legendPill(color: .healthWarning, label: "Disabled")
         }
     }

@@ -3,8 +3,6 @@ import SwiftUI
 struct SiteHealthHeaderView: View {
     let site: Site
 
-    @Environment(\.colorScheme) private var colorScheme
-
     private var healthColor: Color { Color.healthColor(for: site.healthLevel) }
     private var downDeviceCount: Int { site.deviceCount - site.upDeviceCount }
 
@@ -14,16 +12,7 @@ struct SiteHealthHeaderView: View {
             statRow
         }
         .padding(16)
-        .background(Color.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(Color.cardBorder, lineWidth: 0.5)
-        )
-        .shadow(
-            color: colorScheme == .light ? .black.opacity(0.06) : .clear,
-            radius: 8, x: 0, y: 2
-        )
+        .cardStyle()
     }
 
     private var healthRing: some View {
@@ -66,7 +55,7 @@ struct SiteHealthHeaderView: View {
                 title: "Clients",
                 value: "\(site.clientCount)",
                 systemImage: "person.2.fill",
-                accentColor: .brandOrange
+                accentColor: .brandAccent
             )
         }
     }

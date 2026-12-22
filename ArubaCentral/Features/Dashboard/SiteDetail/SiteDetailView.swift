@@ -30,9 +30,6 @@ struct SiteDetailView: View {
         .background(Color.appBackground)
         .navigationTitle(viewModel.site.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Color.navBackground, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .task { await viewModel.load() }
         .refreshable { await viewModel.refresh() }
     }
@@ -70,7 +67,7 @@ struct SiteDetailView: View {
 
             case .error(let error):
                 Text(error.userMessage)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.healthCritical)
                     .font(.caption)
                     .listRowBackground(Color.appBackground)
             }
@@ -79,7 +76,7 @@ struct SiteDetailView: View {
                 .font(.caption.weight(.semibold))
                 .tracking(1.0)
                 .textCase(.uppercase)
-                .foregroundStyle(Color.brandSectionHeader)
+                .foregroundStyle(Color.secondary)
                 .padding(.top, 8)
         }
     }
@@ -125,7 +122,7 @@ struct SiteDetailView: View {
 
             case .error(let error):
                 Text(error.userMessage)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.healthCritical)
                     .font(.caption)
                     .listRowBackground(Color.appBackground)
             }
@@ -134,7 +131,7 @@ struct SiteDetailView: View {
                 .font(.caption.weight(.semibold))
                 .tracking(1.0)
                 .textCase(.uppercase)
-                .foregroundStyle(Color.brandSectionHeader)
+                .foregroundStyle(Color.secondary)
                 .padding(.top, 4)
         }
     }
@@ -157,7 +154,7 @@ private struct BrandedDeviceRowView: View {
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
                 if let uptime {
-                    Text("Up \(uptimeString(uptime))")
+                    Text("Up \(UptimeText.short(uptime))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -167,15 +164,7 @@ private struct BrandedDeviceRowView: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(name), \(model), \(status == .up ? "online" : "offline")")
-    }
-
-    private func uptimeString(_ seconds: Int) -> String {
-        let days = seconds / 86400; let hours = (seconds % 86400) / 3600
-        if days > 0 { return "\(days)d \(hours)h" }
-        let minutes = (seconds % 3600) / 60
-        if hours > 0 { return "\(hours)h \(minutes)m" }
-        return "\(minutes)m"
+        .accessibilityLabel("\(name), \(model), \(status.longLabel.lowercased())")
     }
 }
 
@@ -197,7 +186,7 @@ struct DeviceRowView: View {
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
                     if let uptime {
-                        Text("Up \(uptimeString(uptime))")
+                        Text("Up \(UptimeText.short(uptime))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -208,15 +197,7 @@ struct DeviceRowView: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(name), \(model), \(status == .up ? "online" : "offline")")
-    }
-
-    private func uptimeString(_ seconds: Int) -> String {
-        let days = seconds / 86400; let hours = (seconds % 86400) / 3600
-        if days > 0 { return "\(days)d \(hours)h" }
-        let minutes = (seconds % 3600) / 60
-        if hours > 0 { return "\(hours)h \(minutes)m" }
-        return "\(minutes)m"
+        .accessibilityLabel("\(name), \(model), \(status.longLabel.lowercased())")
     }
 }
 

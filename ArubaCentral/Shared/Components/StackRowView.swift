@@ -22,7 +22,7 @@ struct StackRowView: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(stack.name), stack of \(stack.memberCount) switches, \(stack.status == .up ? "online" : (stack.status == .down ? "offline" : "unknown"))")
+        .accessibilityLabel("\(stack.name), stack of \(stack.memberCount) switches, \(stack.status.longLabel.lowercased())")
     }
 
     private var memberBadge: some View {
