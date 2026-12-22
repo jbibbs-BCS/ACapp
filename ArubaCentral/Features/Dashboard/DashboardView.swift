@@ -20,6 +20,12 @@ struct DashboardView: View {
         .background(Color.appBackground)
         .navigationTitle("Dashboard")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                BrandMarkView(size: 34)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         .navigationDestination(for: Site.self) { site in
             SiteDetailView(site: site, apiClient: apiClient)
         }

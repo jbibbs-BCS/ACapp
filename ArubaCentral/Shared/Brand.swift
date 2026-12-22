@@ -5,6 +5,8 @@ import SwiftUI
 struct Brand {
     let organization: String
     let logoAsset: String
+    /// Small square mark, matching the app icon.
+    let markAsset: String
     let accentLight: UInt32
     let accentDark: UInt32
 
@@ -15,6 +17,7 @@ struct Brand {
     static let bartlett = Brand(
         organization: "Bartlett City Schools",
         logoAsset: "BrandLogo",
+        markAsset: "BrandMark",
         accentLight: 0x0047B9,
         accentDark: 0x8FB6FF
     )
@@ -34,6 +37,25 @@ struct BrandLogoView: View {
     }
 }
 
+/// The app icon's mark for use in headers. It carries its own background, so it looks the same in
+/// light and dark mode.
+struct BrandMarkView: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image(Brand.current.markAsset)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+            .accessibilityLabel(Brand.current.organization)
+    }
+}
+
 #Preview {
-    BrandLogoView(height: 120).padding()
+    VStack(spacing: 24) {
+        BrandLogoView(height: 120)
+        BrandMarkView(size: 64)
+    }
+    .padding()
 }

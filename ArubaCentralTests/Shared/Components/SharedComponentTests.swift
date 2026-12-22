@@ -59,8 +59,9 @@ final class SharedComponentTests: XCTestCase {
 
     // MARK: - Brand
 
-    func testBrandLogoExists() {
+    func testBrandImagesExist() {
         XCTAssertNotNil(UIImage(named: Brand.current.logoAsset))
+        XCTAssertNotNil(UIImage(named: Brand.current.markAsset))
     }
 
     // MARK: - Device status
