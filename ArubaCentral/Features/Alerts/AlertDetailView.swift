@@ -2,7 +2,7 @@ import SwiftUI
 
 struct AlertDetailView: View {
     let alert: CentralAlert
-    let onAcknowledge: () -> Void
+    let onAcknowledge: (AlertClearReason) -> Void
 
     @State private var showingConfirm = false
 
@@ -80,9 +80,11 @@ struct AlertDetailView: View {
         .confirmationDialog("Acknowledge this alert?",
                             isPresented: $showingConfirm,
                             titleVisibility: .visible) {
-            Button("Acknowledge") { onAcknowledge() }
+            ForEach(AlertClearReason.allCases) { reason in
+                Button(reason.rawValue) { onAcknowledge(reason) }
+            }
         } message: {
-            Text("This will mark the alert as cleared in Aruba Central.")
+            Text("This clears the alert in Aruba Central. Choose a reason.")
         }
     }
 }
@@ -97,7 +99,7 @@ struct AlertDetailView: View {
                 category: "System", deviceType: "Access Point",
                 priority: "Very High", status: "Active"
             ),
-            onAcknowledge: {}
+            onAcknowledge: { _ in }
         )
     }
 }

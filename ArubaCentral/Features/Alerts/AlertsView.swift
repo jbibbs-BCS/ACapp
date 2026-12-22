@@ -103,8 +103,8 @@ private struct LiveAlertDetailView: View {
     let alert: CentralAlert
 
     var body: some View {
-        AlertDetailView(alert: viewModel.current(alert), onAcknowledge: {
-            Task { await viewModel.acknowledge(alertId: alert.id) }
+        AlertDetailView(alert: viewModel.current(alert), onAcknowledge: { reason in
+            Task { await viewModel.acknowledge(alertId: alert.id, reason: reason) }
         })
     }
 }

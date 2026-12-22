@@ -97,3 +97,14 @@ struct CentralAlert: Codable, Identifiable, Equatable, Hashable {
         if let updatedAt { try c.encode(_alertISOFormatter.string(from: updatedAt), forKey: .updatedAt) }
     }
 }
+
+/// Reasons Central accepts when clearing an alert; raw values are the API's own strings.
+/// "Other" is left out because it calls for notes, which the app doesn't collect.
+enum AlertClearReason: String, CaseIterable, Identifiable, Encodable {
+    case resolved         = "Problem was resolved"
+    case falsePositive    = "False Positive"
+    case notImportant     = "Alert is not important"
+    case insufficientInfo = "Insufficient information for troubleshooting"
+
+    var id: String { rawValue }
+}

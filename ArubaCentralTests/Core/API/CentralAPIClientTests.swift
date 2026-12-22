@@ -251,12 +251,18 @@ final class CentralAPIClientTests: XCTestCase {
             return (response, Data())
         }
 
-        try await sut.clearAlert(key: "22071893000:47765082406")
+        try await sut.clearAlert(key: "22071893000:47765082406", reason: .resolved)
 
         guard let request = capture.request else {
             return XCTFail("Expected alert-clear request")
         }
         XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
+    }
+
+    func testClearReasonsMatchCentralsAcceptedValues() {
+        let accepted: Set = ["Problem was resolved", "False Positive", "Alert is not important",
+                             "Insufficient information for troubleshooting", "Other"]
+        XCTAssertTrue(accepted.isSuperset(of: AlertClearReason.allCases.map(\.rawValue)))
     }
 
     func testClearAlertShowsCentralsReasonOn400() async {
@@ -273,13 +279,13 @@ final class CentralAPIClientTests: XCTestCase {
 
     func testClearAlertSucceedsWhenAcceptedActionSucceeds() async throws {
         respondToClear(finalState: #"{"state":"SUCCEEDED"}"#)
-        try await sut.clearAlert(key: "k1")
+        try await sut.clearAlert(key: "k1", reason: .resolved)
     }
 
     func testClearAlertStopsPollingWhenActionStaysPending() async throws {
         sut.actionPollInterval = 0
         respondToClear(finalState: #"{"state":"PENDING"}"#)
-        try await sut.clearAlert(key: "k1")
+        try await sut.clearAlert(key: "k1", reason: .resolved)
     }
 
     private func respondToClear(finalState: String) {
@@ -291,7 +297,7 @@ final class CentralAPIClientTests: XCTestCase {
 
     private func assertClearAlertFails(with expected: APIError) async {
         do {
-            try await sut.clearAlert(key: "k1")
+            try await sut.clearAlert(key: "k1", reason: .resolved)
             XCTFail("Expected throw")
         } catch {
             XCTAssertEqual(error as? APIError, expected)

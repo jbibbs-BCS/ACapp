@@ -454,10 +454,10 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         return PaginatedResponse(items: response.items, total: nil, next: response.next)
     }
 
-    func clearAlert(key: String) async throws {
+    func clearAlert(key: String, reason: AlertClearReason) async throws {
         let request = try await postRequest(
             path: "/network-notifications/v1/alerts/clear",
-            body: ClearAlertsBody(keys: [key])
+            body: ClearAlertsBody(keys: [key], reason: reason.rawValue)
         )
         logAlertClearRequest(request)
         let data = try await performAction(request)

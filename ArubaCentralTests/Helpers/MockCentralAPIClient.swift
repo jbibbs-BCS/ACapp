@@ -44,6 +44,7 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var blinkCallCount             = 0
     var clearAlertCallCount        = 0
     var lastClearedAlertKey: String? = nil
+    var lastClearReason: AlertClearReason? = nil
     var disconnectCallCount        = 0
     var searchDevicesCallCount     = 0
     var lastSearchQuery: String?   = nil
@@ -125,8 +126,9 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
         return try alertsResult.get()
     }
 
-    func clearAlert(key: String) async throws {
+    func clearAlert(key: String, reason: AlertClearReason) async throws {
         lastClearedAlertKey = key
+        lastClearReason = reason
         clearAlertCallCount += 1
         if let error = clearAlertError { throw error }
     }

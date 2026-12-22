@@ -56,9 +56,10 @@ final class AlertsViewModelTests: XCTestCase {
     func testAcknowledgeCallsClearAlert() async {
         mockClient.alertsResult = .success(.of([makeAlert("a1", cleared: false)]))
         await sut.load()
-        await sut.acknowledge(alertId: "a1")
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
         XCTAssertEqual(mockClient.clearAlertCallCount, 1)
         XCTAssertEqual(mockClient.lastClearedAlertKey, "key-a1", "Central takes the key, not the id")
+        XCTAssertEqual(mockClient.lastClearReason, .resolved)
     }
 
     func testAcknowledgeRefusesWhenAnotherActiveAlertSharesTheKey() async {
@@ -67,7 +68,7 @@ final class AlertsViewModelTests: XCTestCase {
             makeAlert("a2", cleared: false, key: "shared"),
         ]))
         await sut.load()
-        await sut.acknowledge(alertId: "a1")
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
         XCTAssertEqual(mockClient.clearAlertCallCount, 0)
         XCTAssertNotNil(sut.actionError)
         XCTAssertEqual(sut.unacknowledgedCount, 2)
@@ -76,7 +77,7 @@ final class AlertsViewModelTests: XCTestCase {
     func testAcknowledgeMarksAlertClearedLocally() async {
         mockClient.alertsResult = .success(.of([makeAlert("a1", cleared: false)]))
         await sut.load()
-        await sut.acknowledge(alertId: "a1")
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
         guard case .loaded(let alerts) = sut.alertsState else { return XCTFail() }
         XCTAssertTrue(alerts.first(where: { $0.id == "a1" })?.isCleared ?? false)
     }
@@ -88,7 +89,7 @@ final class AlertsViewModelTests: XCTestCase {
         ]))
         await sut.load()
         XCTAssertEqual(sut.unacknowledgedCount, 2)
-        await sut.acknowledge(alertId: "a1")
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
         XCTAssertEqual(sut.unacknowledgedCount, 1)
     }
 
@@ -96,7 +97,7 @@ final class AlertsViewModelTests: XCTestCase {
         mockClient.alertsResult  = .success(.of([makeAlert("a1", cleared: false)]))
         mockClient.clearAlertError = .serverError(500)
         await sut.load()
-        await sut.acknowledge(alertId: "a1")
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
         XCTAssertNotNil(sut.actionError)
     }
 
@@ -104,7 +105,7 @@ final class AlertsViewModelTests: XCTestCase {
         let alert = makeAlert("a1", cleared: false)
         mockClient.alertsResult = .success(.of([alert]))
         await sut.load()
-        await sut.acknowledge(alertId: "a1")
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
         XCTAssertTrue(sut.current(alert).isCleared)
     }
 

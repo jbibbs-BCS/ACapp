@@ -44,7 +44,7 @@ final class AlertsViewModel: ObservableObject {
         await fetchAlerts(next: nextCursor, appending: true)
     }
 
-    func acknowledge(alertId: String) async {
+    func acknowledge(alertId: String, reason: AlertClearReason) async {
         guard case .loaded(let loaded) = alertsState,
               let target = loaded.first(where: { $0.id == alertId }) else { return }
         guard let key = target.key else {
@@ -59,7 +59,7 @@ final class AlertsViewModel: ObservableObject {
             return
         }
         do {
-            try await client.clearAlert(key: key)
+            try await client.clearAlert(key: key, reason: reason)
             // Update locally — mark as cleared without a full refetch
             if case .loaded(let alerts) = alertsState {
                 let updated = alerts.map { alert in
@@ -75,7 +75,7 @@ final class AlertsViewModel: ObservableObject {
                                         deviceType: alert.deviceType,
                                         priority: alert.priority,
                                         status: "Cleared",
-                                        clearedReason: alert.clearedReason,
+                                        clearedReason: reason.rawValue,
                                         updatedAt: alert.updatedAt)
                 }
                 alertsState = .loaded(updated)
