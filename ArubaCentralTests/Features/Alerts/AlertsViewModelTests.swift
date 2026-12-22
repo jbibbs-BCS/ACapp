@@ -56,14 +56,28 @@ final class AlertsViewModelTests: XCTestCase {
     func testAcknowledgeCallsClearAlert() async {
         mockClient.alertsResult = .success(.of([makeAlert("a1", cleared: false)]))
         await sut.load()
-        await sut.acknowledge(alertId: "a1")
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
         XCTAssertEqual(mockClient.clearAlertCallCount, 1)
+        XCTAssertEqual(mockClient.lastClearedAlertKey, "key-a1", "Central takes the key, not the id")
+        XCTAssertEqual(mockClient.lastClearReason, .resolved)
+    }
+
+    func testAcknowledgeRefusesWhenAnotherActiveAlertSharesTheKey() async {
+        mockClient.alertsResult = .success(.of([
+            makeAlert("a1", cleared: false, key: "shared"),
+            makeAlert("a2", cleared: false, key: "shared"),
+        ]))
+        await sut.load()
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
+        XCTAssertEqual(mockClient.clearAlertCallCount, 0)
+        XCTAssertNotNil(sut.actionError)
+        XCTAssertEqual(sut.unacknowledgedCount, 2)
     }
 
     func testAcknowledgeMarksAlertClearedLocally() async {
         mockClient.alertsResult = .success(.of([makeAlert("a1", cleared: false)]))
         await sut.load()
-        await sut.acknowledge(alertId: "a1")
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
         guard case .loaded(let alerts) = sut.alertsState else { return XCTFail() }
         XCTAssertTrue(alerts.first(where: { $0.id == "a1" })?.isCleared ?? false)
     }
@@ -75,7 +89,7 @@ final class AlertsViewModelTests: XCTestCase {
         ]))
         await sut.load()
         XCTAssertEqual(sut.unacknowledgedCount, 2)
-        await sut.acknowledge(alertId: "a1")
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
         XCTAssertEqual(sut.unacknowledgedCount, 1)
     }
 
@@ -83,8 +97,21 @@ final class AlertsViewModelTests: XCTestCase {
         mockClient.alertsResult  = .success(.of([makeAlert("a1", cleared: false)]))
         mockClient.clearAlertError = .serverError(500)
         await sut.load()
-        await sut.acknowledge(alertId: "a1")
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
         XCTAssertNotNil(sut.actionError)
+    }
+
+    func testCurrentAlertReflectsAcknowledge() async {
+        let alert = makeAlert("a1", cleared: false)
+        mockClient.alertsResult = .success(.of([alert]))
+        await sut.load()
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
+        XCTAssertTrue(sut.current(alert).isCleared)
+    }
+
+    func testCurrentAlertFallsBackWhenNotLoaded() {
+        let alert = makeAlert("a1", cleared: false)
+        XCTAssertEqual(sut.current(alert), alert)
     }
 
     // MARK: - Pagination
@@ -113,8 +140,8 @@ final class AlertsViewModelTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeAlert(_ id: String, cleared: Bool) -> CentralAlert {
-        CentralAlert(id: id, name: "AP Down", severity: .critical,
+    private func makeAlert(_ id: String, cleared: Bool, key: String? = nil) -> CentralAlert {
+        CentralAlert(id: id, key: key ?? "key-\(id)", name: "AP Down", severity: .critical,
                      description: "AP unreachable", deviceSerial: "SN001",
                      siteName: "HQ", createdAt: Date(), isCleared: cleared)
     }

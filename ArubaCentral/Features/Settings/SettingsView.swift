@@ -27,7 +27,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             accountSection
-            notificationsSection
+            // notificationsSection stays out until push registration exists; its switches do nothing yet.
             appearanceSection
             aboutSection
         }

@@ -55,7 +55,8 @@ extension PortStatus {
 struct PortDiagramView: View {
     let ports: [SwitchInterface]
     let apiClient: CentralAPIClientProtocol
-    let onBounce: (SwitchInterface) -> Void
+    /// Leave nil to hide the Bounce Port action.
+    var onBounce: ((SwitchInterface) -> Void)? = nil
 
     @State private var selectedPort: SwitchInterface? = nil
 
@@ -88,8 +89,8 @@ struct PortDiagramView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .sheet(item: $selectedPort) { port in
-            PortDetailSheet(port: port, apiClient: apiClient, onBounce: {
-                onBounce(port)
+            PortDetailSheet(port: port, apiClient: apiClient, onBounce: onBounce == nil ? nil : {
+                onBounce?(port)
                 selectedPort = nil
             })
             .presentationDetents([.medium])
@@ -150,7 +151,7 @@ private struct PortCell: View {
 private struct PortDetailSheet: View {
     let port: SwitchInterface
     let apiClient: CentralAPIClientProtocol
-    let onBounce: () -> Void
+    let onBounce: (() -> Void)?
 
     @State private var showingBounceConfirm = false
 
@@ -196,16 +197,17 @@ private struct PortDetailSheet: View {
                         LabeledContent("RX", value: formatBytes(rx))
                     }
                 }
-                Section {
-                    Button(role: .destructive) {
-                        showingBounceConfirm = true
-                    } label: {
-                        Label("Bounce Port", systemImage: "arrow.clockwise.circle")
+                if onBounce != nil {
+                    Section {
+                        Button(role: .destructive) {
+                            showingBounceConfirm = true
+                        } label: {
+                            Label("Bounce Port", systemImage: "arrow.clockwise.circle")
+                        }
+                    } footer: {
+                        Text("Bouncing a port briefly disconnects all devices on this port.")
+                            .font(.caption)
                     }
-                    // NOTE: Bounce port endpoint TBC (Open Item #1) — button wired but action is placeholder
-                } footer: {
-                    Text("Bouncing a port briefly disconnects all devices on this port.")
-                        .font(.caption)
                 }
             }
             .listStyle(.insetGrouped)
@@ -215,7 +217,7 @@ private struct PortDetailSheet: View {
         .confirmationDialog("Bounce port \(port.portId)?",
                             isPresented: $showingBounceConfirm,
                             titleVisibility: .visible) {
-            Button("Bounce", role: .destructive, action: onBounce)
+            Button("Bounce", role: .destructive) { onBounce?() }
         } message: {
             Text("This will briefly disconnect all devices on this port.")
         }

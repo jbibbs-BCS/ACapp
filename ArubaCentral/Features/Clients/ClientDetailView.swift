@@ -70,8 +70,9 @@ struct ClientDetailView: View {
             .listRowBackground(Color.cardBackground)
             if client.connectionType == .wireless {
                 Section("Signal") {
-                    if let rssi = client.signalStrength {
-                        LabeledContent("Signal",   value: "\(rssi) dBm")
+                    // Central reports SNR here, not RSSI (see CentralClient.CodingKeys).
+                    if let snr = client.signalStrength {
+                        LabeledContent("SNR",      value: "\(snr) dB")
                     }
                     if let tx = client.txDataRate {
                         LabeledContent("TX Rate",  value: String(format: "%.0f Mbps", tx))

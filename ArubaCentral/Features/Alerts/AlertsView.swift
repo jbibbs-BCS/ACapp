@@ -23,9 +23,7 @@ struct AlertsView: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .navigationDestination(for: CentralAlert.self) { alert in
-                AlertDetailView(alert: alert, onAcknowledge: {
-                    Task { await viewModel.acknowledge(alertId: alert.id) }
-                })
+                LiveAlertDetailView(viewModel: viewModel, alert: alert)
             }
         }
         .task { await viewModel.load() }
@@ -96,6 +94,18 @@ struct AlertsView: View {
             .padding(.vertical, 10)
         }
         .background(Color.appBackground)
+    }
+}
+
+/// Observes the list, so the page shows "Acknowledged" as soon as Central accepts it.
+private struct LiveAlertDetailView: View {
+    @ObservedObject var viewModel: AlertsViewModel
+    let alert: CentralAlert
+
+    var body: some View {
+        AlertDetailView(alert: viewModel.current(alert), onAcknowledge: { reason in
+            Task { await viewModel.acknowledge(alertId: alert.id, reason: reason) }
+        })
     }
 }
 

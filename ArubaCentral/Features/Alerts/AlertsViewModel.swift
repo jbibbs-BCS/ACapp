@@ -21,6 +21,11 @@ final class AlertsViewModel: ObservableObject {
         self.client = apiClient
     }
 
+    /// The loaded copy of an alert, which reflects an acknowledge; the given one if it isn't loaded.
+    func current(_ alert: CentralAlert) -> CentralAlert {
+        alertsState.value?.first { $0.id == alert.id } ?? alert
+    }
+
     func load() async {
         alertsState = .loading
         nextCursor = nil
@@ -39,14 +44,27 @@ final class AlertsViewModel: ObservableObject {
         await fetchAlerts(next: nextCursor, appending: true)
     }
 
-    func acknowledge(alertId: String) async {
+    func acknowledge(alertId: String, reason: AlertClearReason) async {
+        guard case .loaded(let loaded) = alertsState,
+              let target = loaded.first(where: { $0.id == alertId }) else { return }
+        guard let key = target.key else {
+            actionError = .actionFailed("Central didn't provide the key needed to clear this alert.")
+            return
+        }
+        // Central clears by key. HPE's sample data shows two alerts sharing one, so never
+        // clear more than the alert the user picked.
+        guard !loaded.contains(where: { $0.id != alertId && $0.key == key && !$0.isCleared }) else {
+            actionError = .actionFailed("Other active alerts share this alert's key, so clearing it here "
+                + "would clear them too. Clear it in Central instead.")
+            return
+        }
         do {
-            try await client.clearAlert(alertId: alertId)
+            try await client.clearAlert(key: key, reason: reason)
             // Update locally — mark as cleared without a full refetch
             if case .loaded(let alerts) = alertsState {
                 let updated = alerts.map { alert in
                     guard alert.id == alertId else { return alert }
-                    return CentralAlert(id: alert.id, name: alert.name,
+                    return CentralAlert(id: alert.id, key: alert.key, name: alert.name,
                                         severity: alert.severity,
                                         description: alert.description,
                                         deviceSerial: alert.deviceSerial,
@@ -57,7 +75,7 @@ final class AlertsViewModel: ObservableObject {
                                         deviceType: alert.deviceType,
                                         priority: alert.priority,
                                         status: "Cleared",
-                                        clearedReason: alert.clearedReason,
+                                        clearedReason: reason.rawValue,
                                         updatedAt: alert.updatedAt)
                 }
                 alertsState = .loaded(updated)

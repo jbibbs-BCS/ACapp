@@ -89,6 +89,7 @@ struct ThreeColumnDevicesView: View {
     private var deviceDetailColumn: some View {
         if let client = coordinator.selectedClient {
             ClientDetailView(client: client, apiClient: viewModel.apiClient)
+                .id(client.id)
         } else if let serial = coordinator.selectedDeviceSerial,
            let device = viewModel.device(withSerial: serial) {
             switch device {
@@ -96,10 +97,13 @@ struct ThreeColumnDevicesView: View {
                 APDetailView(ap: ap, apiClient: viewModel.apiClient) { client in
                     coordinator.selectClient(client)
                 }
+                .id(serial)
             case .switch_(let sw):
                 SwitchDetailView(sw: sw, apiClient: viewModel.apiClient)
+                    .id(serial)
             case .stack(let stack):
                 SwitchDetailView(sw: stack.representative, apiClient: viewModel.apiClient)
+                    .id(serial)
             }
         } else {
             VStack(spacing: 12) {

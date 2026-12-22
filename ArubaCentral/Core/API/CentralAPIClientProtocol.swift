@@ -23,7 +23,7 @@ protocol CentralAPIClientProtocol: AnyObject {
 
     // Alerts
     func fetchAlerts(limit: Int, next: String?) async throws -> PaginatedResponse<CentralAlert>
-    func clearAlert(alertId: String) async throws
+    func clearAlert(key: String, reason: AlertClearReason) async throws
 
     // Actions
     func rebootAP(serial: String) async throws

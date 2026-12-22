@@ -48,7 +48,8 @@ struct SwitchDetailView: View {
     @ViewBuilder private var portsTab: some View {
         LoadStateView(state: viewModel.portsState,
                       content: { ports in
-                          PortDiagramView(ports: ports, apiClient: apiClient, onBounce: { _ in })
+                          // No onBounce until the Central endpoint is confirmed (Open Item #1).
+                          PortDiagramView(ports: ports, apiClient: apiClient)
                       },
                       retry: { Task { await viewModel.load() } })
     }

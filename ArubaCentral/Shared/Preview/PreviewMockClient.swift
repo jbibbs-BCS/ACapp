@@ -155,7 +155,7 @@ final class PreviewMockClient: CentralAPIClientProtocol {
 
     // MARK: - Actions
 
-    func clearAlert(alertId: String) async throws {}
+    func clearAlert(key: String, reason: AlertClearReason) async throws {}
     func rebootAP(serial: String) async throws {}
     func blinkAPLED(serial: String) async throws {}
     func disconnectAllClientsFromAP(serial: String) async throws {}

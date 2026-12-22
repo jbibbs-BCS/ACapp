@@ -9,6 +9,9 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
 
     @Published var baseURL: URL
 
+    /// Pause between checks on an accepted alert action. Tests set it to zero.
+    var actionPollInterval: UInt64 = 1_000_000_000
+
     init(authManager: AuthTokenManager,
          session: URLSession = .shared,
          baseURL: URL? = nil) {
@@ -118,21 +121,31 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     }
 
     private func performVoid(_ request: URLRequest) async throws {
+        _ = try await performAction(request)
+    }
+
+    /// Sends an action and returns its response body, which may be empty.
+    private func performAction(_ request: URLRequest) async throws -> Data {
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
 
             switch http.statusCode {
             case 200...299:
-                return
+                return data
             case 401:
-                try await retryAfterRefreshVoid(request)
+                return try await retryActionAfterRefresh(request)
             case 403:
                 throw APIError.forbidden
             case 429:
                 throw APIError.rateLimited
             default:
                 logAlertClearFailure(request: request, response: http, data: data)
+                if (400...499).contains(http.statusCode),
+                   let message = (try? decoder.decode(ErrorBody.self, from: data))?.message,
+                   !message.isEmpty {
+                    throw APIError.actionFailed("Central refused this (\(http.statusCode)): \(message)")
+                }
                 throw APIError.serverError(http.statusCode)
             }
         } catch let error as APIError {
@@ -186,15 +199,16 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         #endif
     }
 
-    private func retryAfterRefreshVoid(_ original: URLRequest) async throws {
+    private func retryActionAfterRefresh(_ original: URLRequest) async throws -> Data {
         try await authManager.fetchNewToken()
         let newToken = try await authManager.validToken()
         var retried = original
         retried.setValue("Bearer \(newToken)", forHTTPHeaderField: "Authorization")
 
-        let (_, response) = try await session.data(for: retried)
+        let (data, response) = try await session.data(for: retried)
         guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
         guard (200...299).contains(http.statusCode) else { throw APIError.sessionExpired }
+        return data
     }
 
     private func postRequest(path: String, body: some Encodable) async throws -> URLRequest {
@@ -440,13 +454,37 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         return PaginatedResponse(items: response.items, total: nil, next: response.next)
     }
 
-    func clearAlert(alertId: String) async throws {
+    func clearAlert(key: String, reason: AlertClearReason) async throws {
         let request = try await postRequest(
             path: "/network-notifications/v1/alerts/clear",
-            body: ClearAlertsBody(keys: [alertId])
+            body: ClearAlertsBody(keys: [key], reason: reason.rawValue)
         )
         logAlertClearRequest(request)
-        try await performVoid(request)
+        let data = try await performAction(request)
+        if let taskId = (try? decoder.decode(AlertActionAccepted.self, from: data))?.taskId {
+            try await confirmAlertAction(taskId: taskId)
+        }
+    }
+
+    /// Central answers alert actions with "accepted" and does the work afterwards. Throws only
+    /// if it reports a failure; if the outcome can't be read in time, the acceptance stands and
+    /// the next refresh shows the real state.
+    private func confirmAlertAction(taskId: String) async throws {
+        for _ in 0..<5 {
+            guard let request = try? await buildRequest(
+                path: "/network-notifications/v1/alerts/async-operations/\(try pathSegment(taskId))"
+            ), let status: AlertActionStatus = try? await perform(request) else { return }
+
+            switch status.state?.uppercased() {
+            case "SUCCEEDED":
+                return
+            case "FAILED":
+                let reason = status.error?.details ?? status.error?.message ?? "no reason given"
+                throw APIError.actionFailed("Central couldn't clear this alert: \(reason)")
+            default:
+                try? await Task.sleep(nanoseconds: actionPollInterval)
+            }
+        }
     }
 
     // MARK: - Actions
@@ -575,6 +613,16 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
 }
 
 private struct EmptyBody: Encodable {}
+private struct ErrorBody: Decodable { let message: String? }
+private struct AlertActionAccepted: Decodable { let taskId: String? }
+private struct AlertActionStatus: Decodable {
+    struct Failure: Decodable {
+        let message: String?
+        let details: String?
+    }
+    let state: String?
+    let error: Failure?
+}
 private struct ClearAlertsBody: Encodable {
     let keys: [String]
     let reason: String?

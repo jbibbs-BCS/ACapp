@@ -254,7 +254,8 @@ final class ModelDecodingTests: XCTestCase {
     func testAlertDecoding() throws {
         let json = """
         {
-            "id": "22071893000:47765082406",
+            "id": "92189efa-1e2e-4237-9a4d-631dd5c46844",
+            "key": "22071893000:47765082406",
             "name": "Insufficient PoE Received",
             "severity": "Critical",
             "summary": "AP LUHR000001 did not receive the requested PoE power.",
@@ -268,7 +269,8 @@ final class ModelDecodingTests: XCTestCase {
         }
         """.data(using: .utf8)!
         let alert = try decoder.decode(CentralAlert.self, from: json)
-        XCTAssertEqual(alert.id, "22071893000:47765082406")
+        XCTAssertEqual(alert.id, "92189efa-1e2e-4237-9a4d-631dd5c46844")
+        XCTAssertEqual(alert.key, "22071893000:47765082406")
         XCTAssertEqual(alert.severity, .critical)
         XCTAssertEqual(alert.description, "AP LUHR000001 did not receive the requested PoE power.")
         XCTAssertEqual(alert.category, "System")

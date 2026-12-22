@@ -251,12 +251,57 @@ final class CentralAPIClientTests: XCTestCase {
             return (response, Data())
         }
 
-        try await sut.clearAlert(alertId: "22071893000:47765082406")
+        try await sut.clearAlert(key: "22071893000:47765082406", reason: .resolved)
 
         guard let request = capture.request else {
             return XCTFail("Expected alert-clear request")
         }
         XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
+    }
+
+    func testClearReasonsMatchCentralsAcceptedValues() {
+        let accepted: Set = ["Problem was resolved", "False Positive", "Alert is not important",
+                             "Insufficient information for troubleshooting", "Other"]
+        XCTAssertTrue(accepted.isSuperset(of: AlertClearReason.allCases.map(\.rawValue)))
+    }
+
+    func testClearAlertShowsCentralsReasonOn400() async {
+        MockURLProtocol.respondWith(statusCode: 400, json: #"{"httpStatusCode":400,"message":"Bad key"}"#)
+        await assertClearAlertFails(with: .actionFailed("Central refused this (400): Bad key"))
+    }
+
+    func testClearAlertThrowsWhenAcceptedActionFails() async {
+        respondToClear(finalState: #"{"state":"FAILED","error":{"details":"Alert ID not found"}}"#)
+        await assertClearAlertFails(
+            with: .actionFailed("Central couldn't clear this alert: Alert ID not found")
+        )
+    }
+
+    func testClearAlertSucceedsWhenAcceptedActionSucceeds() async throws {
+        respondToClear(finalState: #"{"state":"SUCCEEDED"}"#)
+        try await sut.clearAlert(key: "k1", reason: .resolved)
+    }
+
+    func testClearAlertStopsPollingWhenActionStaysPending() async throws {
+        sut.actionPollInterval = 0
+        respondToClear(finalState: #"{"state":"PENDING"}"#)
+        try await sut.clearAlert(key: "k1", reason: .resolved)
+    }
+
+    private func respondToClear(finalState: String) {
+        MockURLProtocol.requestHandler = { request in
+            let isClear = request.url?.path == "/network-notifications/v1/alerts/clear"
+            return Self.jsonResponse(for: request, json: isClear ? #"{"taskId":"t1"}"# : finalState)
+        }
+    }
+
+    private func assertClearAlertFails(with expected: APIError) async {
+        do {
+            try await sut.clearAlert(key: "k1", reason: .resolved)
+            XCTFail("Expected throw")
+        } catch {
+            XCTAssertEqual(error as? APIError, expected)
+        }
     }
 
     func testRebootAPAcceptsEmpty202Response() async throws {
