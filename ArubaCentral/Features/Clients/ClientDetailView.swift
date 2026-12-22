@@ -4,7 +4,10 @@ import Combine
 @MainActor
 final class ClientDetailViewModel: ObservableObject {
     @Published private(set) var detailState: LoadState<CentralClient> = .idle
-    @Published private(set) var connectedDeviceName: String? = nil
+    /// The AP or switch this client is on, once found.
+    @Published private(set) var connectedDevice: SearchResult? = nil
+
+    var connectedDeviceName: String? { connectedDevice?.displayName }
 
     let client: CentralClient
     private let apiClient: CentralAPIClientProtocol
@@ -16,22 +19,43 @@ final class ClientDetailViewModel: ObservableObject {
     }
 
     func load() async {
-        guard let serial = client.associatedDeviceSerial else { return }
+        guard connectedDevice == nil, let serial = client.associatedDeviceSerial else { return }
         if client.connectionType == .wireless {
-            connectedDeviceName = (try? await apiClient.fetchAPDetail(serial: serial))?.name
+            connectedDevice = (try? await apiClient.fetchAPDetail(serial: serial)).map { .ap($0) }
         } else {
-            connectedDeviceName = (try? await apiClient.fetchSwitchDetail(serial: serial))?.name
+            connectedDevice = await connectedSwitch(serial: serial).map { .switch_($0) }
         }
+    }
+
+    /// Looks in the switch list first: it carries the stack ID, which a stack's ports are read by.
+    private func connectedSwitch(serial: String) async -> CentralSwitch? {
+        if let page = try? await apiClient.fetchSwitches(site: client.siteName, search: nil,
+                                                         limit: 1_000, next: nil) {
+            for entry in page.items.groupedIntoStacks() {
+                switch entry {
+                case .standalone(let sw) where sw.serial == serial:
+                    return sw
+                case .stack(let stack) where stack.stackId == serial
+                    || stack.members.contains(where: { $0.serial == serial }):
+                    return stack.representative
+                default:
+                    continue
+                }
+            }
+        }
+        return try? await apiClient.fetchSwitchDetail(serial: serial)
     }
 
 }
 
 struct ClientDetailView: View {
     @StateObject private var viewModel: ClientDetailViewModel
+    private let apiClient: CentralAPIClientProtocol
 
     init(client: CentralClient, apiClient: CentralAPIClientProtocol) {
         _viewModel = StateObject(wrappedValue: ClientDetailViewModel(client: client,
                                                                       apiClient: apiClient))
+        self.apiClient = apiClient
     }
 
     var body: some View {
@@ -62,8 +86,9 @@ struct ClientDetailView: View {
                 if let role = client.role    { LabeledContent("Role",   value: role) }
                 if let port = client.port    { LabeledContent("Port",   value: port) }
                 if let vlan = client.vlan    { LabeledContent("VLAN",   value: "\(vlan)") }
-                if let dev = client.associatedDeviceSerial {
-                    LabeledContent("Device", value: viewModel.connectedDeviceName ?? dev)
+                if let serial = client.associatedDeviceSerial {
+                    connectedDeviceRow(serial: serial,
+                                       title: client.connectionType == .wireless ? "Access Point" : "Switch")
                 }
                 if let site = client.siteName { LabeledContent("Site",   value: site) }
             }
@@ -100,6 +125,27 @@ struct ClientDetailView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Color.appBackground)
+    }
+
+    /// A link once the device is found; until then, or if it can't be, just its serial.
+    @ViewBuilder
+    private func connectedDeviceRow(serial: String, title: String) -> some View {
+        switch viewModel.connectedDevice {
+        case .ap(let ap):
+            NavigationLink {
+                APDetailView(ap: ap, apiClient: apiClient)
+            } label: {
+                LabeledContent(title, value: ap.name)
+            }
+        case .switch_(let sw):
+            NavigationLink {
+                SwitchDetailView(sw: sw, apiClient: apiClient)
+            } label: {
+                LabeledContent(title, value: sw.name)
+            }
+        case .client, nil:
+            LabeledContent(title, value: serial)
+        }
     }
 
     @ViewBuilder
