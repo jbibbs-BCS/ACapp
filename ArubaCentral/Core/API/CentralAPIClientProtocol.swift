@@ -35,6 +35,8 @@ protocol CentralAPIClientProtocol: AnyObject {
     func testConnection() async throws
     func updateBaseURL(_ url: URL)
 
-    // Search
-    func searchDevices(query: String) async throws -> [SearchResult]
+    // Whole lists, for search
+    func fetchAllAPs() async throws -> [AccessPoint]
+    func fetchAllSwitches() async throws -> [CentralSwitch]
+    func fetchAllClients() async throws -> [CentralClient]
 }

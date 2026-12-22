@@ -50,7 +50,6 @@ final class NeighbourDestinationResolverTests: XCTestCase {
                 .resolve(neighbour: neighbour)
             XCTAssertEqual(result, .accessPoint(ap), "Expected a match for \(neighbour)")
         }
-        XCTAssertEqual(apiClient.searchDevicesCallCount, 0, "Only the AP list should be read")
     }
 
     func testAPNameWithTwelveHexLettersIsNotTreatedAsMAC() async throws {

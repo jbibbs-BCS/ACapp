@@ -30,8 +30,6 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var blinkError:          APIError?                                           = nil
     var disconnectError:     APIError?                                           = nil
     var testConnectionError: APIError?                                           = nil
-    var searchDevicesResult: Result<[SearchResult], APIError>                    = .success([])
-    var searchDevicesDelay: TimeInterval                                          = 0
     var clientsDelay: TimeInterval                                                = 0
     var clientsDelayIgnoresCancellation                                            = false
 
@@ -49,7 +47,10 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var bounceResult: Result<PortBounceOutcome, APIError> = .success(.bounced)
     var lastClearReason: AlertClearReason? = nil
     var disconnectCallCount        = 0
-    var searchDevicesCallCount     = 0
+    var fetchAllAPsCallCount       = 0
+    var fetchAllClientsCallCount   = 0
+    /// Holds the client list back until this returns.
+    var allClientsGate: (() async -> Void)?
     var lastSearchQuery: String?   = nil
     var lastSiteFilter: String?    = nil
     var clientFetchCalls: [ClientFetchCall] = []
@@ -164,13 +165,19 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
 
     func updateBaseURL(_ url: URL) {}
 
-    func searchDevices(query: String) async throws -> [SearchResult] {
-        searchDevicesCallCount += 1
-        lastSearchQuery = query
-        if searchDevicesDelay > 0 {
-            try await Task.sleep(nanoseconds: UInt64(searchDevicesDelay * 1_000_000_000))
-        }
-        return try searchDevicesResult.get()
+    func fetchAllAPs() async throws -> [AccessPoint] {
+        fetchAllAPsCallCount += 1
+        return try apsResult.get().items
+    }
+
+    func fetchAllSwitches() async throws -> [CentralSwitch] {
+        try switchesResult.get().items
+    }
+
+    func fetchAllClients() async throws -> [CentralClient] {
+        fetchAllClientsCallCount += 1
+        if let gate = allClientsGate { await gate() }
+        return try clientsResult.get().items
     }
 }
 

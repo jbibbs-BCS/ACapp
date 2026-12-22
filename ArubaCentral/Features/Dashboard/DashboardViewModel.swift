@@ -6,6 +6,11 @@ final class DashboardViewModel: ObservableObject {
     @Published private(set) var sitesState: LoadState<[Site]> = .idle
     @Published private(set) var alertCounts: AlertSummaryCounts = .empty
 
+    /// Nothing to show and the credentials are missing or refused.
+    var needsCredentials: Bool {
+        sitesState.error == .unauthorized || sitesState.error == .sessionExpired
+    }
+
     private let client: CentralAPIClientProtocol
 
     // Site names hidden from the dashboard (compared case-insensitively).

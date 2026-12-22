@@ -143,7 +143,7 @@ struct ClientDetailView: View {
             } label: {
                 LabeledContent(title, value: sw.name)
             }
-        case .client, nil:
+        case .client, .site, nil:
             LabeledContent(title, value: serial)
         }
     }

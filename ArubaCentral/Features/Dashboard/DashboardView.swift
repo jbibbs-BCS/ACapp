@@ -1,35 +1,60 @@
 import SwiftUI
 
 struct DashboardView: View {
-    private let apiClient: CentralAPIClientProtocol
     @StateObject private var viewModel: DashboardViewModel
     let onAlertsTapped: () -> Void
+    let onSettingsTapped: () -> Void
+    /// Changes when settings close, so new credentials take effect right away.
+    private let reloadToken: Int
 
-    init(client: CentralAPIClientProtocol, onAlertsTapped: @escaping () -> Void = {}) {
-        self.apiClient = client
+    init(client: CentralAPIClientProtocol,
+         reloadToken: Int = 0,
+         onAlertsTapped: @escaping () -> Void = {},
+         onSettingsTapped: @escaping () -> Void = {}) {
         self.onAlertsTapped = onAlertsTapped
+        self.onSettingsTapped = onSettingsTapped
+        self.reloadToken = reloadToken
         _viewModel = StateObject(wrappedValue: DashboardViewModel(apiClient: client))
     }
 
     var body: some View {
-        LoadStateView(
-            state: viewModel.sitesState,
-            content: { sites in siteScrollView(sites) },
-            retry: { Task { await viewModel.load() } }
-        )
+        Group {
+            if viewModel.needsCredentials {
+                credentialsPrompt
+            } else {
+                LoadStateView(
+                    state: viewModel.sitesState,
+                    content: { sites in siteScrollView(sites) },
+                    retry: { Task { await viewModel.load() } }
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.appBackground)
-        .navigationTitle("Dashboard")
+        .navigationTitle("Overview")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 BrandMarkView(size: 34)
             }
             .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Settings", systemImage: "gearshape", action: onSettingsTapped)
+            }
         }
-        .navigationDestination(for: Site.self) { site in
-            SiteDetailView(site: site, apiClient: apiClient)
+        .task(id: reloadToken) { await viewModel.load() }
+    }
+
+    private var credentialsPrompt: some View {
+        ContentUnavailableView {
+            Label("Connect to Central", systemImage: "key")
+        } description: {
+            Text("Add a working Client ID and Secret to see your network.")
+        } actions: {
+            Button("Open Settings", action: onSettingsTapped)
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(Color.onAccent)
         }
-        .task { await viewModel.load() }
     }
 
     @ViewBuilder

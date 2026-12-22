@@ -93,6 +93,16 @@ final class DashboardViewModelTests: XCTestCase {
         XCTAssertEqual(sut.sitesState.error, .networkError)
     }
 
+    func testMissingCredentialsAskForSettings() async {
+        mockClient.sitesResult = .failure(.unauthorized)
+        await sut.load()
+        XCTAssertTrue(sut.needsCredentials)
+
+        mockClient.sitesResult = .failure(.networkError)
+        await sut.load()
+        XCTAssertFalse(sut.needsCredentials)
+    }
+
     // MARK: - refresh()
 
     func testRefreshReloadsFromScratch() async {
