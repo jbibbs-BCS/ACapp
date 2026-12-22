@@ -26,10 +26,11 @@ final class AlertsViewModel: ObservableObject {
         alertsState.value?.first { $0.id == alert.id } ?? alert
     }
 
+    /// Runs each time the screen appears: shows a spinner only when there is nothing to show yet.
     func load() async {
-        alertsState = .loading
-        nextCursor = nil
-        await fetchAlerts(next: nil, appending: false)
+        let quietly = alertsState.value != nil
+        if !quietly { alertsState = .loading }
+        await fetchAlerts(next: nil, appending: false, quietly: quietly)
     }
 
     func refresh() async {
@@ -87,7 +88,7 @@ final class AlertsViewModel: ObservableObject {
         }
     }
 
-    private func fetchAlerts(next: String?, appending: Bool) async {
+    private func fetchAlerts(next: String?, appending: Bool, quietly: Bool = false) async {
         do {
             let page = try await client.fetchAlerts(limit: pageSize, next: next)
             self.nextCursor = page.next
@@ -99,9 +100,9 @@ final class AlertsViewModel: ObservableObject {
                 alertsState = .loaded(page.items)
             }
         } catch let error as APIError {
-            if !appending { alertsState = .error(error) }
+            if !appending { alertsState.fail(error, quietly: quietly) }
         } catch {
-            if !appending { alertsState = .error(.networkError) }
+            if !appending { alertsState.fail(.networkError, quietly: quietly) }
         }
     }
 }

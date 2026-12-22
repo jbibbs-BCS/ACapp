@@ -103,8 +103,17 @@ final class DevicesViewModel: ObservableObject {
 
     // MARK: - Load
 
+    /// Runs each time the screen appears: shows a spinner only when there is nothing to show yet.
     func load() async {
-        devicesState = .loading
+        let quietly = devicesState.value != nil
+        if !quietly { devicesState = .loading }
+        await fetch(quietly: quietly)
+    }
+
+    /// Keeps the list on screen: removing it mid-refresh makes SwiftUI cancel the refresh.
+    func refresh() async { await fetch(quietly: false) }
+
+    private func fetch(quietly: Bool) async {
         do {
             async let apsPage      = apiClient.fetchAPs(site: selectedSite, search: nil,
                                                         limit: pageSize, next: nil)
@@ -128,13 +137,11 @@ final class DevicesViewModel: ObservableObject {
             allItems = items
             applyFilter()
         } catch let error as APIError {
-            devicesState = .error(error)
+            devicesState.fail(error, quietly: quietly)
         } catch {
-            devicesState = .error(.networkError)
+            devicesState.fail(.networkError, quietly: quietly)
         }
     }
-
-    func refresh() async { await load() }
 
     // MARK: - Phase 10 helpers
 

@@ -16,12 +16,20 @@ final class SwitchDetailViewModel: ObservableObject {
         self.client = apiClient
     }
 
+    /// Runs each time the screen appears: shows a spinner only when there is nothing to show yet.
     func load() async {
+        if portsState.value == nil { portsState = .loading }
+        if vlansState.value == nil { vlansState = .loading }
+        await fetch(quietly: true)
+    }
+
+    func refresh() async { await fetch(quietly: false) }
+
+    /// `quietly` only matters for tabs that already have data; the others always show the error.
+    private func fetch(quietly: Bool) async {
         // Overview uses the CentralSwitch passed from the list — no per-switch detail endpoint exists.
         // Stacked switches require stackId; standalone switches use serial.
         detailState = .loaded(sw)
-        portsState  = .loading
-        vlansState  = .loading
 
         let deviceId = sw.stackId ?? sw.serial
 
@@ -31,18 +39,16 @@ final class SwitchDetailViewModel: ObservableObject {
         do {
             portsState = .loaded(try await interfaces)
         } catch let e as APIError {
-            portsState = .error(e)
+            portsState.fail(e, quietly: quietly)
         } catch {
-            portsState = .error(.networkError)
+            portsState.fail(.networkError, quietly: quietly)
         }
 
         do {
             vlansState = .loaded(try await vlans)
         } catch {
             // VLAN data is not available for all switch types; show empty rather than error.
-            vlansState = .loaded([])
+            if vlansState.value == nil { vlansState = .loaded([]) }
         }
     }
-
-    func refresh() async { await load() }
 }

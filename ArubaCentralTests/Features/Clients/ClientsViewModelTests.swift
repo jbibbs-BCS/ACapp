@@ -48,6 +48,30 @@ final class ClientsViewModelTests: XCTestCase {
         if case .idle = sut.clientsState { } else { XCTFail("Expected idle after clearing site") }
     }
 
+    // MARK: - refresh
+
+    func testRefreshReplacesTheListWithEveryPage() async {
+        mockClient.clientsResult = .success(.of([makeClient("aa:11")]))
+        await sut.selectSite("HQ")
+        mockClient.queuedClientsResults = [
+            .success(PaginatedResponse(items: [makeClient("bb:22")], total: 2, next: "2")),
+            .success(.of([makeClient("cc:33")])),
+        ]
+        await sut.refresh()
+        XCTAssertEqual(sut.clientsState.value?.map(\.macAddress), ["bb:22", "cc:33"])
+    }
+
+    func testRefreshThatFailsPartwayShowsTheError() async {
+        mockClient.clientsResult = .success(.of([makeClient("aa:11")]))
+        await sut.selectSite("HQ")
+        mockClient.queuedClientsResults = [
+            .success(PaginatedResponse(items: [makeClient("bb:22")], total: 2, next: "2")),
+            .failure(.rateLimited),
+        ]
+        await sut.refresh()
+        XCTAssertEqual(sut.clientsState.error, .rateLimited)
+    }
+
     // MARK: - wireless/wired grouping
 
     func testWirelessClientsCount() async {

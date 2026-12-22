@@ -123,6 +123,19 @@ final class SiteDetailViewModelTests: XCTestCase {
         XCTAssertEqual(result.count, 120)
     }
 
+    func testReturningKeepsAListScrolledPastItsFirstPage() async {
+        mockClient.apsResult = .success(PaginatedResponse(items: [makeAP(serial: "AP1")], total: 2, next: "page2"))
+        await sut.load()
+        mockClient.apsResult = .success(.of([makeAP(serial: "AP2")]))
+        await sut.loadNextAPPage()
+        let callsBefore = mockClient.fetchAPsCallCount
+
+        await sut.load()
+
+        XCTAssertEqual(sut.apsState.value?.map(\.serial), ["AP1", "AP2"])
+        XCTAssertEqual(mockClient.fetchAPsCallCount, callsBefore)
+    }
+
     // MARK: - refresh()
 
     func testRefreshResetsCursorAndReloads() async {

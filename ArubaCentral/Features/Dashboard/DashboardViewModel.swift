@@ -15,16 +15,18 @@ final class DashboardViewModel: ObservableObject {
         self.client = apiClient
     }
 
+    /// Runs each time the screen appears: shows a spinner only when there is nothing to show yet.
     func load() async {
-        sitesState = .loading
-        await fetch()
+        let quietly = sitesState.value != nil
+        if !quietly { sitesState = .loading }
+        await fetch(quietly: quietly)
     }
 
     func refresh() async {
-        await fetch()
+        await fetch(quietly: false)
     }
 
-    private func fetch() async {
+    private func fetch(quietly: Bool) async {
         async let sitesTask = client.fetchSiteHealth()
         async let alertsTask = client.fetchAlerts(limit: 100, next: nil)
 
@@ -33,9 +35,9 @@ final class DashboardViewModel: ObservableObject {
             let visible = sites.filter { !hiddenSiteNames.contains($0.name.lowercased()) }
             sitesState = .loaded(visible.sorted { $0.healthLevel.sortOrder < $1.healthLevel.sortOrder })
         } catch let error as APIError {
-            sitesState = .error(error)
+            sitesState.fail(error, quietly: quietly)
         } catch {
-            sitesState = .error(.networkError)
+            sitesState.fail(.networkError, quietly: quietly)
         }
 
         if let page = try? await alertsTask {

@@ -68,6 +68,31 @@ final class DashboardViewModelTests: XCTestCase {
         XCTAssertEqual(error, .forbidden)
     }
 
+    func testReturningKeepsSitesThroughAPassingFailure() async {
+        mockClient.sitesResult = .success([makeSite(id: "s1", name: "HQ", score: 90)])
+        await sut.load()
+        mockClient.sitesResult = .failure(.networkError)
+        await sut.load()
+        XCTAssertEqual(sut.sitesState.value?.map(\.name), ["HQ"])
+        XCTAssertEqual(mockClient.fetchSitesCallCount, 2, "It should still have tried")
+    }
+
+    func testReturningShowsRejectedCredentials() async {
+        mockClient.sitesResult = .success([makeSite(id: "s1", name: "HQ", score: 90)])
+        await sut.load()
+        mockClient.sitesResult = .failure(.unauthorized)
+        await sut.load()
+        XCTAssertEqual(sut.sitesState.error, .unauthorized)
+    }
+
+    func testPullToRefreshShowsTheFailure() async {
+        mockClient.sitesResult = .success([makeSite(id: "s1", name: "HQ", score: 90)])
+        await sut.load()
+        mockClient.sitesResult = .failure(.networkError)
+        await sut.refresh()
+        XCTAssertEqual(sut.sitesState.error, .networkError)
+    }
+
     // MARK: - refresh()
 
     func testRefreshReloadsFromScratch() async {

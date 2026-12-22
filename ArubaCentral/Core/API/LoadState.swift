@@ -19,3 +19,12 @@ enum LoadState<T> {
         return nil
     }
 }
+
+extension LoadState {
+    /// Records a failure. A quiet reload keeps loaded data through a passing problem, but
+    /// still shows errors the user has to act on, such as rejected credentials.
+    mutating func fail(_ error: APIError, quietly: Bool = false) {
+        if quietly, value != nil, error.isTransient { return }
+        self = .error(error)
+    }
+}
