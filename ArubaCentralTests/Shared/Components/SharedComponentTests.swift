@@ -107,18 +107,6 @@ final class SharedComponentTests: XCTestCase {
         let _ = LoadStateView(state: state, content: { Text($0) }, retry: {})
     }
 
-    // MARK: - HealthBadgePillView
-
-    func testHealthBadgePillCompactInits() {
-        let _ = HealthBadgePillView(size: .compact, level: .good)
-        let _ = HealthBadgePillView(size: .compact, level: .warning)
-        let _ = HealthBadgePillView(size: .compact, level: .critical)
-    }
-
-    func testHealthBadgePillStandardInits() {
-        let _ = HealthBadgePillView(size: .standard, level: .good)
-    }
-
     // MARK: - AlertSeverityBadgeView
 
     func testAlertSeverityBadgeInits() {

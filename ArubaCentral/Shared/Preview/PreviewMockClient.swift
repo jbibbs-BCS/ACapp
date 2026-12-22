@@ -8,8 +8,11 @@ final class PreviewMockClient: CentralAPIClientProtocol {
     func fetchSiteHealth() async throws -> [Site] {
         [
             Site(id: "s1", name: "HQ Campus",     healthPct: 95, deviceCount: 28, clientCount: 310, alertCount: 0),
-            Site(id: "s2", name: "Branch Office",  healthPct: 62, deviceCount: 10, clientCount: 47,  alertCount: 2),
-            Site(id: "s3", name: "Warehouse",      healthPct: 15, deviceCount: 5,  clientCount: 12,  alertCount: 5),
+            Site(id: "s2", name: "Branch Office",  healthPct: 62, deviceCount: 10, clientCount: 47,  alertCount: 2,
+                 address: SiteAddress(address: "1 Ferry Building", city: "San Francisco", state: "CA", zipCode: "94111", country: "US")),
+            Site(id: "s3", name: "Warehouse",      healthPct: 15, deviceCount: 5,  clientCount: 12,  alertCount: 5,
+                 criticalAlertCount: 2,
+                 address: SiteAddress(address: "55 Music Concourse Dr", city: "San Francisco", state: "CA", zipCode: "94118", country: "US")),
         ]
     }
 

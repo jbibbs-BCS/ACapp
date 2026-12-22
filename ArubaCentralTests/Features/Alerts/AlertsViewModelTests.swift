@@ -138,6 +138,16 @@ final class AlertsViewModelTests: XCTestCase {
         XCTAssertEqual(mockClient.fetchAlertsCallCount, callsBefore)
     }
 
+    func testFailedNextPageStopsAsking() async {
+        mockClient.alertsResult = .success(PaginatedResponse(items: [makeAlert("a1", cleared: false)], total: 2, next: "2"))
+        await sut.load()
+        XCTAssertTrue(sut.canLoadMore)
+        mockClient.alertsResult = .failure(.rateLimited)
+        await sut.loadNextPage()
+        XCTAssertFalse(sut.canLoadMore)
+        XCTAssertEqual(sut.unacknowledgedCount, 1)
+    }
+
     // MARK: - Helpers
 
     private func makeAlert(_ id: String, cleared: Bool, key: String? = nil) -> CentralAlert {

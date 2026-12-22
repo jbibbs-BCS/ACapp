@@ -38,4 +38,16 @@ extension AlertSeverity {
         case .info:     return "info.circle.fill"
         }
     }
+
+    /// Plain symbols for icon tiles, which supply their own shape.
+    var rowImage: String {
+        switch self {
+        case .critical: return "xmark"
+        case .major:    return "exclamationmark.triangle"
+        case .minor:    return "exclamationmark"
+        case .info:     return "info"
+        }
+    }
+
+    static let byImportance: [AlertSeverity] = [.critical, .major, .minor, .info]
 }

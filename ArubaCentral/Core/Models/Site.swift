@@ -8,6 +8,8 @@ struct Site: Codable, Identifiable, Equatable, Hashable {
     let clientCount: Int    // total connected clients
     let alertCount: Int     // total active alerts
     let upDeviceCount: Int  // good + fair devices (from devices.health.groups)
+    let criticalAlertCount: Int
+    let address: SiteAddress?
 
     var healthLevel: HealthLevel {
         switch healthPct {
@@ -22,11 +24,13 @@ struct Site: Codable, Identifiable, Equatable, Hashable {
     // Explicit init for tests and previews (API decoding uses init(from:) below)
     init(id: String, name: String, healthPct: Int,
          deviceCount: Int, clientCount: Int, alertCount: Int = 0,
-         upDeviceCount: Int? = nil) {
+         upDeviceCount: Int? = nil, criticalAlertCount: Int = 0, address: SiteAddress? = nil) {
         self.id = id; self.name = name; self.healthPct = healthPct
         self.deviceCount = deviceCount; self.clientCount = clientCount
         self.alertCount = alertCount
         self.upDeviceCount = upDeviceCount ?? deviceCount
+        self.criticalAlertCount = criticalAlertCount
+        self.address = address
     }
 }
 
@@ -48,11 +52,16 @@ extension Site {
         let health: HealthContainer?
     }
     private struct AlertsContainer: Decodable {
+        struct Group: Decodable {
+            let name: String?
+            let count: Int?
+        }
         let totalCount: Int
+        let groups: [Group]?
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, health, devices, clients, alerts
+        case id, health, devices, clients, alerts, address
         case name = "siteName"
     }
 
@@ -71,7 +80,12 @@ extension Site {
         }
         upDeviceCount = deviceHealthCount("Good") + deviceHealthCount("Fair")
         clientCount  = (try? c.decode(CountContainer.self, forKey: .clients))?.count ?? 0
-        alertCount   = (try? c.decode(AlertsContainer.self, forKey: .alerts))?.totalCount ?? 0
+        let alerts   = try? c.decode(AlertsContainer.self, forKey: .alerts)
+        alertCount   = alerts?.totalCount ?? 0
+        criticalAlertCount = alerts?.groups?.first {
+            $0.name?.caseInsensitiveCompare("Critical") == .orderedSame
+        }?.count ?? 0
+        address      = try? c.decode(SiteAddress.self, forKey: .address)
     }
 
     func encode(to encoder: Encoder) throws {

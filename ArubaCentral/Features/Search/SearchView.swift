@@ -97,12 +97,7 @@ private struct SearchResultLink: View {
 
     private var row: some View {
         HStack(spacing: 12) {
-            Image(systemName: result.systemImage)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(tint)
-                .frame(width: 34, height: 34)
-                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .accessibilityHidden(true)
+            IconTile(systemImage: result.systemImage, color: tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(result.displayName).font(.body.weight(.semibold))
                 if !result.subtitle.isEmpty {

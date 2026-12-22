@@ -31,6 +31,22 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(site.alertCount, 2)
     }
 
+    func testSiteDecodesAddressAndCriticalAlerts() throws {
+        let json = """
+        {
+            "id": "1", "siteName": "HQ",
+            "address": {"country":"US","address":"10 Main St","city":"Bartlett","zipCode":"38134","state":"TN"},
+            "health": {"groups": [{"name":"Good","value":92}]},
+            "devices": {"count": 1}, "clients": {"count": 1},
+            "alerts": {"totalCount": 5, "groups": [{"name":"Critical","count":2},{"name":"Major","count":3}]}
+        }
+        """.data(using: .utf8)!
+        let site = try decoder.decode(Site.self, from: json)
+        XCTAssertEqual(site.criticalAlertCount, 2)
+        XCTAssertEqual(site.address?.street, "10 Main St")
+        XCTAssertEqual(site.address?.searchText, "10 Main St, Bartlett, TN, 38134, US")
+    }
+
     func testSiteUpDeviceCountSumsGoodAndFairDeviceCounts() throws {
         // devices.health group values are device COUNTS (not %): Good 62 + Fair 1 = 63.
         let json = """

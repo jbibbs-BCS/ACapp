@@ -22,6 +22,7 @@ struct CentralAlert: Codable, Identifiable, Equatable, Hashable {
     let createdAt: Date
     let updatedAt: Date?
     var isCleared: Bool          // derived from `status == "Cleared"`
+    var isDeferred: Bool { status?.caseInsensitiveCompare("Deferred") == .orderedSame }
 
     // Explicit init for tests and previews
     init(id: String, key: String? = nil, name: String, severity: AlertSeverity,

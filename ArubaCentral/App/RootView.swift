@@ -58,7 +58,7 @@ struct RootView: View {
         NavigationStack {
             DashboardView(client: apiClient,
                           reloadToken: settingsClosedCount,
-                          onAlertsTapped: { selectedTab = .alerts },
+                          onSelectTab: { selectedTab = $0 },
                           onSettingsTapped: { isShowingSettings = true })
                 .networkDestinations(apiClient: apiClient)
         }
