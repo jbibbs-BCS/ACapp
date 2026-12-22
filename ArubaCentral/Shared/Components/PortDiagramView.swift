@@ -55,8 +55,8 @@ extension PortStatus {
 struct PortDiagramView: View {
     let ports: [SwitchInterface]
     let apiClient: CentralAPIClientProtocol
-    /// Leave nil to hide the Bounce Port action.
-    var onBounce: ((SwitchInterface) -> Void)? = nil
+    /// Nil hides the bounce actions.
+    var bounceTarget: PortBounceTarget? = nil
 
     @State private var selectedPort: SwitchInterface? = nil
 
@@ -89,11 +89,8 @@ struct PortDiagramView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .sheet(item: $selectedPort) { port in
-            PortDetailSheet(port: port, apiClient: apiClient, onBounce: onBounce == nil ? nil : {
-                onBounce?(port)
-                selectedPort = nil
-            })
-            .presentationDetents([.medium])
+            PortDetailSheet(port: port, apiClient: apiClient, bounceTarget: bounceTarget)
+                .presentationDetents([.medium, .large])
         }
     }
 }
@@ -151,9 +148,9 @@ private struct PortCell: View {
 private struct PortDetailSheet: View {
     let port: SwitchInterface
     let apiClient: CentralAPIClientProtocol
-    let onBounce: (() -> Void)?
+    let bounceTarget: PortBounceTarget?
 
-    @State private var showingBounceConfirm = false
+    @State private var bounceKind: PortBounceKind?
 
     var body: some View {
         NavigationStack {
@@ -197,16 +194,14 @@ private struct PortDetailSheet: View {
                         LabeledContent("RX", value: formatBytes(rx))
                     }
                 }
-                if onBounce != nil {
+                if bounceTarget != nil {
                     Section {
-                        Button(role: .destructive) {
-                            showingBounceConfirm = true
-                        } label: {
-                            Label("Bounce Port", systemImage: "arrow.clockwise.circle")
+                        Button { bounceKind = .link } label: {
+                            Label("Bounce Port…", systemImage: "arrow.clockwise.circle")
                         }
-                    } footer: {
-                        Text("Bouncing a port briefly disconnects all devices on this port.")
-                            .font(.caption)
+                        Button { bounceKind = .power } label: {
+                            Label("Bounce PoE…", systemImage: "bolt.circle")
+                        }
                     }
                 }
             }
@@ -214,12 +209,10 @@ private struct PortDetailSheet: View {
             .navigationTitle("Port \(port.portId)")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .confirmationDialog("Bounce port \(port.portId)?",
-                            isPresented: $showingBounceConfirm,
-                            titleVisibility: .visible) {
-            Button("Bounce", role: .destructive) { onBounce?() }
-        } message: {
-            Text("This will briefly disconnect all devices on this port.")
+        .sheet(item: $bounceKind) { kind in
+            if let bounceTarget {
+                PortBounceView(port: port, kind: kind, target: bounceTarget, apiClient: apiClient)
+            }
         }
     }
 
@@ -296,7 +289,6 @@ private struct NeighbourResolutionView: View {
                             neighbour: nil,
                             txBytes: 1_000_000, rxBytes: 500_000)
         },
-        apiClient: PreviewMockClient(),
-        onBounce: { _ in }
+        apiClient: PreviewMockClient()
     )
 }
