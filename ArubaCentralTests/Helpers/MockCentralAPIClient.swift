@@ -44,6 +44,8 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var blinkCallCount             = 0
     var clearAlertCallCount        = 0
     var lastClearedAlertKey: String? = nil
+    var bounceCalls: [String] = []
+    var bounceResult: Result<PortBounceOutcome, APIError> = .success(.bounced)
     var lastClearReason: AlertClearReason? = nil
     var disconnectCallCount        = 0
     var searchDevicesCallCount     = 0
@@ -146,6 +148,12 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     func disconnectAllClientsFromAP(serial: String) async throws {
         disconnectCallCount += 1
         if let error = disconnectError { throw error }
+    }
+
+    func bouncePort(_ portId: String, kind: PortBounceKind,
+                    on target: PortBounceTarget) async throws -> PortBounceOutcome {
+        bounceCalls.append(portId)
+        return try bounceResult.get()
     }
 
     func testConnection() async throws {

@@ -29,6 +29,7 @@ protocol CentralAPIClientProtocol: AnyObject {
     func rebootAP(serial: String) async throws
     func blinkAPLED(serial: String) async throws
     func disconnectAllClientsFromAP(serial: String) async throws
+    func bouncePort(_ portId: String, kind: PortBounceKind, on target: PortBounceTarget) async throws -> PortBounceOutcome
 
     // Settings
     func testConnection() async throws

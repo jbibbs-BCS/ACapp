@@ -156,6 +156,10 @@ final class PreviewMockClient: CentralAPIClientProtocol {
     // MARK: - Actions
 
     func clearAlert(key: String, reason: AlertClearReason) async throws {}
+
+    func bouncePort(_ portId: String, kind: PortBounceKind, on target: PortBounceTarget) async throws -> PortBounceOutcome {
+        .bounced
+    }
     func rebootAP(serial: String) async throws {}
     func blinkAPLED(serial: String) async throws {}
     func disconnectAllClientsFromAP(serial: String) async throws {}

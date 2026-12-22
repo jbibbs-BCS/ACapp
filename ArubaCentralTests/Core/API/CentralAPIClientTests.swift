@@ -310,6 +310,56 @@ final class CentralAPIClientTests: XCTestCase {
         try await sut.rebootAP(serial: "AP00000001")
     }
 
+    // MARK: - Port bounce
+
+    func testBouncePortUsesPlatformPathAndPlainPort() async throws {
+        let capture = RequestCapture()
+        MockURLProtocol.requestHandler = { request in
+            guard request.httpMethod == "POST" else {
+                return Self.jsonResponse(for: request, json: #"{"status":"COMPLETED","output":{"ports":["1/1/4"],"results":[{"port":"1/1/4","status":"Bounced"}]}}"#)
+            }
+            capture.record(request)
+            return Self.jsonResponse(for: request, json: #"{"location":"/x/async-operations/task-1"}"#)
+        }
+
+        let outcome = try await bounce(.power, model: "AS-2930F")
+
+        XCTAssertEqual(outcome, .bounced)
+        XCTAssertEqual(capture.request?.url?.path, "/network-troubleshooting/v1/aos-s/SW1/poeBounce")
+    }
+
+    func testBouncePortReportsPortFailureInsideACompletedJob() async throws {
+        respondToBounce(result: #"{"status":"COMPLETED","output":{"results":[{"port":"1/1/4","status":"Failed.  Invalid port."}]}}"#)
+        do {
+            _ = try await bounce(.link, model: "6300M")
+            XCTFail("Expected throw")
+        } catch {
+            XCTAssertEqual(error as? APIError,
+                           .actionFailed("The switch didn't bounce port 1/1/4: Failed.  Invalid port."))
+        }
+    }
+
+    func testBouncePortIsUnconfirmedWhenItNeverFinishes() async throws {
+        respondToBounce(result: #"{"status":"RUNNING","output":null}"#)
+        let outcome = try await bounce(.link, model: "6300M")
+        XCTAssertEqual(outcome, .unconfirmed)
+    }
+
+    private func respondToBounce(result: String) {
+        MockURLProtocol.requestHandler = { request in
+            let isStart = request.httpMethod == "POST"
+            return Self.jsonResponse(for: request, json: isStart ? #"{"location":"/x/async-operations/t1"}"# : result)
+        }
+    }
+
+    private func bounce(_ kind: PortBounceKind, model: String) async throws -> PortBounceOutcome {
+        sut.actionPollInterval = 0
+        let sw = CentralSwitch(serial: "SW1", name: "Core-1", model: model, status: .up,
+                               ipAddress: nil, macAddress: nil, firmware: nil, uptime: nil,
+                               site: "HQ", stackId: nil)
+        return try await sut.bouncePort("1/1/4", kind: kind, on: try XCTUnwrap(PortBounceTarget(sw)))
+    }
+
     // MARK: - CentralRegion
 
     func testCentralRegionAllContains14Regions() {

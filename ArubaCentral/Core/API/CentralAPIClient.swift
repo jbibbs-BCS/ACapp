@@ -9,7 +9,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
 
     @Published var baseURL: URL
 
-    /// Pause between checks on an accepted alert action. Tests set it to zero.
+    /// Pause between checks on an accepted action. Tests set it to zero.
     var actionPollInterval: UInt64 = 1_000_000_000
 
     init(authManager: AuthTokenManager,
@@ -512,6 +512,41 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         try await performVoid(request)
     }
 
+    func bouncePort(_ portId: String, kind: PortBounceKind,
+                    on target: PortBounceTarget) async throws -> PortBounceOutcome {
+        let path = "/network-troubleshooting/v1/\(target.platform.rawValue)/"
+            + "\(try pathSegment(target.deviceId))/\(kind.rawValue)"
+        let data = try await performAction(try await postRequest(path: path, body: PortsBody(ports: [portId])))
+
+        // Only the task ID is taken from the reply; the path is ours, so a reply can't redirect the token.
+        guard let location = (try? decoder.decode(TroubleshootingAccepted.self, from: data))?.location,
+              let taskId = location.split(separator: "/").last.map(String.init) else { return .unconfirmed }
+        let resultPath = "\(path)/async-operations/\(try pathSegment(taskId))"
+
+        for _ in 0..<20 {
+            try? await Task.sleep(nanoseconds: actionPollInterval)
+            guard let request = try? await buildRequest(path: resultPath),
+                  let result: PortBounceResult = try? await perform(request) else { continue }
+
+            switch result.status?.uppercased() {
+            case "COMPLETED":
+                // "Completed" covers the job, not the port: a port can still read "Failed. Invalid port."
+                guard let status = result.output?.results?.first(where: { $0.port == portId })?.status
+                else { return .unconfirmed }
+                guard status.caseInsensitiveCompare("Bounced") == .orderedSame else {
+                    throw APIError.actionFailed("The switch didn't bounce port \(portId): \(status)")
+                }
+                return .bounced
+            case "FAILED":
+                throw APIError.actionFailed(
+                    "The switch didn't bounce port \(portId): \(result.failReason ?? "no reason given")")
+            default:
+                continue
+            }
+        }
+        return .unconfirmed
+    }
+
     // MARK: - Connection test
     // Performs a raw HTTP check against a known endpoint so a decodingError
     // in the response body never masks a successful connection.
@@ -613,6 +648,18 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
 }
 
 private struct EmptyBody: Encodable {}
+private struct PortsBody: Encodable { let ports: [String] }
+private struct TroubleshootingAccepted: Decodable { let location: String? }
+private struct PortBounceResult: Decodable {
+    struct Output: Decodable { let results: [Row]? }
+    struct Row: Decodable {
+        let port: String?
+        let status: String?
+    }
+    let status: String?
+    let failReason: String?
+    let output: Output?
+}
 private struct ErrorBody: Decodable { let message: String? }
 private struct AlertActionAccepted: Decodable { let taskId: String? }
 private struct AlertActionStatus: Decodable {
