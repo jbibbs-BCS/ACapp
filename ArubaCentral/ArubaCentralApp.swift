@@ -33,7 +33,7 @@ struct ArubaCentralApp: App {
     }
 
     private var rootView: some View {
-        RootView()
+        SplashGate { RootView() }
             .environmentObject(networkMonitor)
             .environmentObject(authManager)
             .environmentObject(apiClient)
