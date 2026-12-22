@@ -20,24 +20,16 @@ struct Brand {
     )
 }
 
-/// The organization's logo. In dark mode it sits on a white plate, because its blue lettering
-/// can't be read on a dark background.
+/// The organization's logo. The asset has its own dark version with white lettering, so it can sit
+/// directly on either background.
 struct BrandLogoView: View {
     let height: CGFloat
-
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Image(Brand.current.logoAsset)
             .resizable()
             .scaledToFit()
             .frame(height: height)
-            .padding(colorScheme == .dark ? height * 0.08 : 0)
-            .background {
-                if colorScheme == .dark {
-                    RoundedRectangle(cornerRadius: height * 0.2, style: .continuous).fill(.white)
-                }
-            }
             .accessibilityLabel(Brand.current.organization)
     }
 }
