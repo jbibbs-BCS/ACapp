@@ -10,6 +10,7 @@ struct RootView: View {
     @State private var devicesPath = NavigationPath()
     @State private var clientsPath = NavigationPath()
     @State private var selectedClient: CentralClient?
+    @State private var selectedDevice: SearchResult?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -80,9 +81,15 @@ struct RootView: View {
                     ThreeColumnDevicesView(apiClient: apiClient)
                 } else {
                     SplitTabView {
-                        DevicesView(client: apiClient)
+                        DevicesView(client: apiClient, onSelect: { selectedDevice = $0 })
                     } content: {
-                        Text("Select a device").foregroundColor(.secondary)
+                        if let selectedDevice {
+                            // The id gives each selection its own view model.
+                            NavigationStack { deviceDetail(selectedDevice) }
+                                .id(selectedDevice.id)
+                        } else {
+                            Text("Select a device").foregroundColor(.secondary)
+                        }
                     }
                 }
             }
@@ -103,6 +110,15 @@ struct RootView: View {
     }
 
     @ViewBuilder
+    private func deviceDetail(_ device: SearchResult) -> some View {
+        switch device {
+        case .ap(let ap):         APDetailView(ap: ap, apiClient: apiClient)
+        case .switch_(let sw):    SwitchDetailView(sw: sw, apiClient: apiClient)
+        case .client(let client): ClientDetailView(client: client, apiClient: apiClient)
+        }
+    }
+
+    @ViewBuilder
     private var clientsTab: some View {
         if sizeClass == .regular {
             SplitTabView {
@@ -112,6 +128,7 @@ struct RootView: View {
             } content: {
                 if let selectedClient {
                     ClientDetailView(client: selectedClient, apiClient: apiClient)
+                        .id(selectedClient.id)
                 } else {
                     Text("Select a client").foregroundColor(.secondary)
                 }

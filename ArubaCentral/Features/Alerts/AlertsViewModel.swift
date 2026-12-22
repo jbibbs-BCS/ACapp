@@ -21,6 +21,11 @@ final class AlertsViewModel: ObservableObject {
         self.client = apiClient
     }
 
+    /// The loaded copy of an alert, which reflects an acknowledge; the given one if it isn't loaded.
+    func current(_ alert: CentralAlert) -> CentralAlert {
+        alertsState.value?.first { $0.id == alert.id } ?? alert
+    }
+
     func load() async {
         alertsState = .loading
         nextCursor = nil

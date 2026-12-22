@@ -87,6 +87,19 @@ final class AlertsViewModelTests: XCTestCase {
         XCTAssertNotNil(sut.actionError)
     }
 
+    func testCurrentAlertReflectsAcknowledge() async {
+        let alert = makeAlert("a1", cleared: false)
+        mockClient.alertsResult = .success(.of([alert]))
+        await sut.load()
+        await sut.acknowledge(alertId: "a1")
+        XCTAssertTrue(sut.current(alert).isCleared)
+    }
+
+    func testCurrentAlertFallsBackWhenNotLoaded() {
+        let alert = makeAlert("a1", cleared: false)
+        XCTAssertEqual(sut.current(alert), alert)
+    }
+
     // MARK: - Pagination
 
     func testLoadNextPageAppendsAlerts() async {

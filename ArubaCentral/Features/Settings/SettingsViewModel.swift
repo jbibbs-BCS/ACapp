@@ -41,6 +41,11 @@ final class SettingsViewModel: ObservableObject {
         guard !clientSecret.isEmpty else { throw SettingsError.emptyClientSecret }
         try keychain.save(clientId,     for: .clientId)
         try keychain.save(clientSecret, for: .clientSecret)
+        // Drop the token issued to the previous credentials, so the next call (and Test
+        // Connection) has to sign in with the ones just saved.
+        keychain.delete(for: .accessToken)
+        keychain.delete(for: .tokenExpiry)
+        connectionTestResult = .idle
     }
 
     // MARK: - Region

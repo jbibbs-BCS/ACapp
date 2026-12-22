@@ -35,6 +35,31 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertEqual(try keychain.retrieve(for: .clientSecret), "test-secret")
     }
 
+    func testSaveCredentialsDropsOldTokenAndTestResult() async throws {
+        try keychain.save("old-token", for: .accessToken)
+        try keychain.save("9999999999", for: .tokenExpiry)
+        await sut.testConnection()
+
+        sut.clientId     = "new-id"
+        sut.clientSecret = "new-secret"
+        try sut.saveCredentials()
+
+        XCTAssertThrowsError(try keychain.retrieve(for: .accessToken))
+        XCTAssertThrowsError(try keychain.retrieve(for: .tokenExpiry))
+        guard case .idle = sut.connectionTestResult else {
+            return XCTFail("The old test result should be cleared")
+        }
+    }
+
+    func testFailedSaveKeepsExistingToken() throws {
+        try keychain.save("old-token", for: .accessToken)
+        sut.clientId     = "id"
+        sut.clientSecret = ""
+
+        XCTAssertThrowsError(try sut.saveCredentials())
+        XCTAssertEqual(try keychain.retrieve(for: .accessToken), "old-token")
+    }
+
     func testSaveCredentialsThrowsForEmptyId() {
         sut.clientId     = ""
         sut.clientSecret = "secret"
