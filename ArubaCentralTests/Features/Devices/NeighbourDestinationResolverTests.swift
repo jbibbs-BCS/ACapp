@@ -91,6 +91,15 @@ final class NeighbourDestinationResolverTests: XCTestCase {
         XCTAssertEqual(apiClient.searchDevicesCallCount, 0)
     }
 
+    func testCompactAccessPointRoleIsActionable() {
+        XCTAssertTrue(
+            NeighbourDestinationResolver.isActionable(
+                neighbour: "AP-Lobby",
+                role: "AP"
+            )
+        )
+    }
+
     private func makeClient() -> CentralClient {
         CentralClient(macAddress: "aa:bb:cc:dd:ee:ff", name: "Laptop", ipAddress: "192.0.2.1",
                       connectionType: .wired, associatedDeviceSerial: "SW1", site: "HQ", ssid: nil,

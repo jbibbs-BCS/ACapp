@@ -54,6 +54,7 @@ extension PortStatus {
 
 struct PortDiagramView: View {
     let ports: [SwitchInterface]
+    let apiClient: CentralAPIClientProtocol
     let onBounce: (SwitchInterface) -> Void
 
     @State private var selectedPort: SwitchInterface? = nil
@@ -87,7 +88,7 @@ struct PortDiagramView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .sheet(item: $selectedPort) { port in
-            PortDetailSheet(port: port, onBounce: {
+            PortDetailSheet(port: port, apiClient: apiClient, onBounce: {
                 onBounce(port)
                 selectedPort = nil
             })
@@ -148,6 +149,7 @@ private struct PortCell: View {
 
 private struct PortDetailSheet: View {
     let port: SwitchInterface
+    let apiClient: CentralAPIClientProtocol
     let onBounce: () -> Void
 
     @State private var showingBounceConfirm = false
@@ -168,7 +170,24 @@ private struct PortDetailSheet: View {
                     if let ids = port.allowedVlanIds, !ids.isEmpty {
                         LabeledContent("Allowed VLANs", value: ids.map(String.init).joined(separator: ", "))
                     }
-                    if let neighbour = port.neighbour { LabeledContent("Neighbour", value: neighbour) }
+                    if let neighbour = port.neighbour {
+                        if NeighbourDestinationResolver.isActionable(
+                            neighbour: neighbour,
+                            role: port.neighbourRole
+                        ) {
+                            NavigationLink {
+                                NeighbourResolutionView(
+                                    neighbour: neighbour,
+                                    role: port.neighbourRole,
+                                    apiClient: apiClient
+                                )
+                            } label: {
+                                LabeledContent("Neighbour", value: neighbour)
+                            }
+                        } else {
+                            LabeledContent("Neighbour", value: neighbour)
+                        }
+                    }
                     if let role = port.neighbourRole { LabeledContent("Neighbour Role", value: role) }
                 }
                 if let tx = port.txBytes, let rx = port.rxBytes {
@@ -217,6 +236,55 @@ private struct PortDetailSheet: View {
     }
 }
 
+private struct NeighbourResolutionView: View {
+    let neighbour: String
+    let role: String?
+    let apiClient: CentralAPIClientProtocol
+    @State private var resolution: LoadState<NeighbourDestination?> = .loading
+
+    var body: some View {
+        Group {
+            switch resolution {
+            case .idle, .loading:
+                ProgressView("Finding neighbour…")
+            case .loaded(.some(.client(let client))):
+                ClientDetailView(client: client, apiClient: apiClient)
+            case .loaded(.some(.accessPoint(let accessPoint))):
+                APDetailView(ap: accessPoint, apiClient: apiClient)
+            case .loaded(nil):
+                ContentUnavailableView(
+                    "No Managed Device Found",
+                    systemImage: "questionmark.circle",
+                    description: Text("This neighbour is not a managed client or access point.")
+                )
+            case .error(let error):
+                ContentUnavailableView(
+                    "Couldn't Resolve Neighbour",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(error.userMessage)
+                )
+            }
+        }
+        .navigationTitle("Neighbour")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await resolve() }
+    }
+
+    private func resolve() async {
+        resolution = .loading
+        do {
+            resolution = .loaded(
+                try await NeighbourDestinationResolver(apiClient: apiClient)
+                    .resolve(neighbour: neighbour, role: role)
+            )
+        } catch let error as APIError {
+            resolution = .error(error)
+        } catch {
+            resolution = .error(.networkError)
+        }
+    }
+}
+
 #Preview {
     PortDiagramView(
         ports: (1...24).map { i in
@@ -226,6 +294,7 @@ private struct PortDetailSheet: View {
                             neighbour: nil,
                             txBytes: 1_000_000, rxBytes: 500_000)
         },
+        apiClient: PreviewMockClient(),
         onBounce: { _ in }
     )
 }

@@ -412,10 +412,20 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     }
 
     func fetchClientDetail(macAddress: String) async throws -> CentralClient {
+        let canonicalMACAddress = canonicalClientMAC(macAddress)
         let request = try await buildRequest(
-            path: "/network-monitoring/v1/clients/\(try pathSegment(macAddress))"
+            path: "/network-monitoring/v1/clients/\(try pathSegment(canonicalMACAddress))"
         )
         return try await perform(request)
+    }
+
+    private func canonicalClientMAC(_ macAddress: String) -> String {
+        let normalized = macAddress.filter(\.isHexDigit).lowercased()
+        guard normalized.count == 12 else { return macAddress }
+
+        return stride(from: 0, to: normalized.count, by: 2)
+            .map { String(normalized.dropFirst($0).prefix(2)) }
+            .joined(separator: ":")
     }
 
     // MARK: - Alerts

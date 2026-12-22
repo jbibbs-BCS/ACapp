@@ -155,6 +155,20 @@ final class CentralAPIClientTests: XCTestCase {
         ) == true)
     }
 
+    func testFetchClientDetailCanonicalizesUnseparatedMAC() async throws {
+        var capturedURL: URL?
+        MockURLProtocol.requestHandler = { request in
+            capturedURL = request.url
+            return Self.jsonResponse(for: request, json: Self.clientJSON(mac: "aa:bb:cc:dd:ee:ff"))
+        }
+
+        _ = try await sut.fetchClientDetail(macAddress: "aabbccddeeff")
+
+        XCTAssertTrue(capturedURL?.absoluteString.contains(
+            "/network-monitoring/v1/clients/aa%3Abb%3Acc%3Add%3Aee%3Aff"
+        ) == true)
+    }
+
     // MARK: - 401 retry
 
     func testFetchSiteHealthRetriesAfter401() async throws {

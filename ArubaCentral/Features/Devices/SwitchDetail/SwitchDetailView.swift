@@ -3,9 +3,11 @@ import SwiftUI
 struct SwitchDetailView: View {
     @StateObject private var viewModel: SwitchDetailViewModel
     @State private var selectedTab = 0
+    private let apiClient: CentralAPIClientProtocol
 
     init(sw: CentralSwitch, apiClient: CentralAPIClientProtocol) {
         _viewModel = StateObject(wrappedValue: SwitchDetailViewModel(sw: sw, apiClient: apiClient))
+        self.apiClient = apiClient
     }
 
     var body: some View {
@@ -45,7 +47,9 @@ struct SwitchDetailView: View {
 
     @ViewBuilder private var portsTab: some View {
         LoadStateView(state: viewModel.portsState,
-                      content: { ports in PortDiagramView(ports: ports, onBounce: { _ in }) },
+                      content: { ports in
+                          PortDiagramView(ports: ports, apiClient: apiClient, onBounce: { _ in })
+                      },
                       retry: { Task { await viewModel.load() } })
     }
 
