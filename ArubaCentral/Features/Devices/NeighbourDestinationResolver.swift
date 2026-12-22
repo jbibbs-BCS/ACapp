@@ -6,6 +6,9 @@ enum NeighbourDestination: Equatable {
 }
 
 struct NeighbourDestinationResolver {
+    // Same bound as the search paginators (A-4): never follow a `next` cursor forever.
+    private static let maxAPPages = 50
+
     private let apiClient: CentralAPIClientProtocol
 
     init(apiClient: CentralAPIClientProtocol) {
@@ -28,10 +31,7 @@ struct NeighbourDestinationResolver {
         guard Self.isAccessPointRole(role) else { return nil }
 
         let trimmedNeighbour = neighbour.trimmingCharacters(in: .whitespacesAndNewlines)
-        let accessPoints = try await apiClient.searchDevices(query: neighbour).compactMap { result -> AccessPoint? in
-            guard case .ap(let accessPoint) = result else { return nil }
-            return accessPoint
-        }.filter {
+        let accessPoints = try await fetchAllAccessPoints().filter {
             $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
                 .caseInsensitiveCompare(trimmedNeighbour) == .orderedSame
         }
@@ -46,17 +46,28 @@ struct NeighbourDestinationResolver {
         do {
             return .client(try await apiClient.fetchClientDetail(macAddress: macAddress))
         } catch let error as APIError where error == .serverError(404) {
-            let results = try await apiClient.searchDevices(query: macAddress)
-            guard let accessPoint = results.compactMap({ result -> AccessPoint? in
-                if case .ap(let accessPoint) = result { return accessPoint }
-                return nil
-            }).first(where: {
+            guard let accessPoint = try await fetchAllAccessPoints().first(where: {
                 ClientSearchMatcher.normalizedMAC($0.macAddress) == macAddress
             }) else {
                 return nil
             }
             return .accessPoint(accessPoint)
         }
+    }
+
+    /// Reads only the AP list; a device search would also download every switch and client.
+    private func fetchAllAccessPoints() async throws -> [AccessPoint] {
+        var accessPoints: [AccessPoint] = []
+        var cursor: String?
+        var pages = 0
+        repeat {
+            try Task.checkCancellation()
+            let page = try await apiClient.fetchAPs(site: nil, search: nil, limit: 100, next: cursor)
+            accessPoints.append(contentsOf: page.items)
+            cursor = page.hasMore ? page.next : nil
+            pages += 1
+        } while cursor != nil && pages < Self.maxAPPages
+        return accessPoints
     }
 
     private static func isAccessPointRole(_ role: String?) -> Bool {

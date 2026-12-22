@@ -169,6 +169,45 @@ final class CentralAPIClientTests: XCTestCase {
         ) == true)
     }
 
+    // MARK: - Device search
+
+    func testSearchDevicesMatchesAPMACInAnyFormat() async throws {
+        MockURLProtocol.requestHandler = { request in
+            let json = request.url?.path == "/network-monitoring/v1/aps"
+                ? #"{"items":[{"serialNumber":"AP1","deviceName":"AP-Lobby","macAddress":"aa:bb:cc:dd:ee:ff"}],"next":null}"#
+                : #"{"items":[],"next":null}"#
+            return Self.jsonResponse(for: request, json: json)
+        }
+
+        for query in ["aabbccddeeff", "AA-BB-CC-DD-EE-FF", "aabb.ccdd.eeff", "aa:bb:cc", "bccdd"] {
+            let results = try await sut.searchDevices(query: query)
+            XCTAssertEqual(results.map(\.id), ["ap-AP1"], "Expected a match for \(query)")
+        }
+        let shortTerm = try await sut.searchDevices(query: "ab")
+        XCTAssertTrue(shortTerm.isEmpty, "Short terms must not match across octets")
+    }
+
+    func testSearchDevicesFindsClientsBeyondFiveThousand() async throws {
+        // A 13,000-client tenant whose match is the very last client. The server honours
+        // `limit`, so this only passes if the page cap leaves room for the whole list.
+        MockURLProtocol.requestHandler = { request in
+            guard let url = request.url, url.path == "/network-monitoring/v1/clients" else {
+                return Self.jsonResponse(for: request, json: #"{"items":[],"next":null}"#)
+            }
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let limit = items.first { $0.name == "limit" }?.value.flatMap(Int.init) ?? 100
+            let page = items.first { $0.name == "next" }?.value.flatMap(Int.init) ?? 1
+            let json = page * limit < 13_000
+                ? #"{"items":[],"next":"\#(page + 1)"}"#
+                : #"{"items":[\#(Self.clientJSON(mac: "aa:bb:cc:dd:ee:ff"))],"next":null}"#
+            return Self.jsonResponse(for: request, json: json)
+        }
+
+        let results = try await sut.searchDevices(query: "Test Client")
+
+        XCTAssertEqual(results.map(\.id), ["cl-aa:bb:cc:dd:ee:ff"])
+    }
+
     // MARK: - 401 retry
 
     func testFetchSiteHealthRetriesAfter401() async throws {
