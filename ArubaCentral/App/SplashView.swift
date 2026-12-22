@@ -26,7 +26,10 @@ struct CircuitTrace: Equatable {
         for (side, direction) in [CGFloat(-1), 1].enumerated() {
             for index in 0..<11 {
                 let offset = (CGFloat(index) / 10 - 0.5) * logo.width * 0.84
-                let length = logo.height / 2 + roomY * (0.34 + spread(index, side) * 0.34)
+                // Inner traces run further than outer ones, so none has to cross another to bend away.
+                let inwardness = 1 - abs(CGFloat(index) / 10 - 0.5) * 2
+                let reach = inwardness * 0.88 + spread(index, side) * 0.12
+                let length = logo.height / 2 + roomY * (0.32 + reach * 0.38)
                 let limit = roomY * 0.18
                 let jog = min(max(offset * 0.45, -limit), limit)
                 let bendY = center.y + direction * length

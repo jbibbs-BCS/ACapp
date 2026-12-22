@@ -25,6 +25,37 @@ final class SplashViewTests: XCTestCase {
         }
     }
 
+    func testTracesNeverCross() {
+        for screen in [CGSize(width: 375, height: 667), CGSize(width: 402, height: 874), CGSize(width: 1024, height: 1366)] {
+            let traces = CircuitTrace.all(in: screen, logo: logo)
+            // Up and down traces all start on the center line; compare those leaving the same way.
+            for direction in [CGFloat(-1), 1] {
+                let group = traces
+                    .filter { $0.points[1].x == $0.points[0].x && ($0.end.y - $0.points[0].y) * direction > 0 }
+                    .sorted { $0.points[0].x < $1.points[0].x }
+                XCTAssertEqual(group.count, 11)
+                for (index, trace) in group.enumerated() {
+                    for other in group.dropFirst(index + 1) {
+                        XCTAssertFalse(cross(trace, other), "\(trace.end) crosses \(other.end) on \(screen)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func cross(_ a: CircuitTrace, _ b: CircuitTrace) -> Bool {
+        func side(_ p: CGPoint, _ q: CGPoint, _ r: CGPoint) -> CGFloat {
+            (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+        }
+        for (p, q) in zip(a.points, a.points.dropFirst()) {
+            for (r, s) in zip(b.points, b.points.dropFirst())
+            where side(p, q, r) * side(p, q, s) < 0 && side(r, s, p) * side(r, s, q) < 0 {
+                return true
+            }
+        }
+        return false
+    }
+
     func testTracesAreTheSameEveryLaunch() {
         let screen = CGSize(width: 393, height: 852)
         XCTAssertEqual(CircuitTrace.all(in: screen, logo: logo), CircuitTrace.all(in: screen, logo: logo))
