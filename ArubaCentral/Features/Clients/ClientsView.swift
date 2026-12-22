@@ -3,18 +3,13 @@ import SwiftUI
 struct ClientsView: View {
     private let apiClient: CentralAPIClientProtocol
     @StateObject private var viewModel: ClientsViewModel
-    @StateObject private var searchVM: ClientSearchViewModel
     @State private var showingSitePicker = false
-    @Binding private var searchPath: NavigationPath
     private let onClientSelected: ((CentralClient) -> Void)?
 
     init(apiClient: CentralAPIClientProtocol,
-         searchPath: Binding<NavigationPath> = .constant(NavigationPath()),
          onClientSelected: ((CentralClient) -> Void)? = nil) {
         self.apiClient = apiClient
         _viewModel = StateObject(wrappedValue: ClientsViewModel(apiClient: apiClient))
-        _searchVM  = StateObject(wrappedValue: ClientSearchViewModel(apiClient: apiClient))
-        _searchPath = searchPath
         self.onClientSelected = onClientSelected
     }
 
@@ -47,28 +42,15 @@ struct ClientsView: View {
         .background(Color.appBackground)
         .navigationTitle("Clients")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchVM.query, prompt: "Username, MAC, or IP")
-        .overlay(alignment: .top) {
-            if !searchVM.query.isEmpty {
-                ClientSearchResultsOverlay(viewModel: searchVM) { client in
-                    handleClientSearchSelection(client)
-                }
-                .padding(.top, 8)
-            }
-        }
         .toolbar { sitePickerToolbar }
         .sheet(isPresented: $showingSitePicker) {
             SitePickerSheet(sites: viewModel.sites) { site in
-                Task {
-                    searchVM.setScope(siteName: site)
-                    await viewModel.selectSite(site)
-                }
+                Task { await viewModel.selectSite(site) }
                 showingSitePicker = false
             }
         }
         .refreshable {
             await viewModel.refresh()
-            await searchVM.refresh()
         }
         .task { await viewModel.loadSites() }
     }
@@ -76,19 +58,14 @@ struct ClientsView: View {
     // MARK: - Sub-views
 
     private var emptyPrompt: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: "person.2")
-                .font(.system(size: 48))
-                .foregroundStyle(.secondary)
-            Text("Select a Site or Search")
-                .font(.headline)
-            Text("Choose a site from the filter, or search by IP, MAC, or hostname.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
-            Spacer()
+        ContentUnavailableView {
+            Label("Choose a site", systemImage: "person.2")
+        } description: {
+            Text("See everyone connected at one site. To find a client anywhere, use Search.")
+        } actions: {
+            Button("Choose Site") { showingSitePicker = true }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(Color.onAccent)
         }
     }
 
@@ -136,15 +113,6 @@ struct ClientsView: View {
                 Label(viewModel.selectedSite ?? "All Sites", systemImage: "building.2")
                     .labelStyle(.titleAndIcon)
             }
-        }
-    }
-
-    private func handleClientSearchSelection(_ client: CentralClient) {
-        searchVM.clear()
-        if let onClientSelected {
-            onClientSelected(client)
-        } else {
-            searchPath.append(client)
         }
     }
 

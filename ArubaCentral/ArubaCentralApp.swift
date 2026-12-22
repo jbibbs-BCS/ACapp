@@ -6,6 +6,7 @@ struct ArubaCentralApp: App {
     @StateObject private var authManager     = AuthTokenManager()
     @StateObject private var apiClient: CentralAPIClient
     @StateObject private var alertsViewModel: AlertsViewModel
+    @StateObject private var searchViewModel: SearchViewModel
 
     init() {
         let auth = AuthTokenManager()
@@ -15,6 +16,7 @@ struct ArubaCentralApp: App {
         _authManager     = StateObject(wrappedValue: auth)
         _apiClient       = StateObject(wrappedValue: client)
         _alertsViewModel = StateObject(wrappedValue: AlertsViewModel(apiClient: client))
+        _searchViewModel = StateObject(wrappedValue: SearchViewModel(apiClient: client))
     }
 
     var body: some Scene {
@@ -38,5 +40,6 @@ struct ArubaCentralApp: App {
             .environmentObject(authManager)
             .environmentObject(apiClient)
             .environmentObject(alertsViewModel)
+            .environmentObject(searchViewModel)
     }
 }

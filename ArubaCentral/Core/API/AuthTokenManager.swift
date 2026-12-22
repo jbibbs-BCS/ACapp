@@ -42,7 +42,7 @@ final class AuthTokenManager: ObservableObject {
     @discardableResult
     func fetchNewToken() async throws -> String {
         // Single-flight: if a refresh is already running, await its result instead of
-        // firing another token request (A-7). Prevents a fan-out (e.g. searchDevices'
+        // firing another token request (A-7). Prevents a fan-out (e.g. search's
         // 3 paginators) from stampeding the OAuth endpoint / racing keychain writes.
         if let task = refreshTask {
             return try await task.value

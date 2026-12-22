@@ -165,6 +165,16 @@ final class PreviewMockClient: CentralAPIClientProtocol {
     func disconnectAllClientsFromAP(serial: String) async throws {}
     func testConnection() async throws {}
     func updateBaseURL(_ url: URL) {}
-    func searchDevices(query: String) async throws -> [SearchResult] { [] }
+    func fetchAllAPs() async throws -> [AccessPoint] {
+        try await fetchAPs(site: nil, search: nil, limit: 100, next: nil).items
+    }
+
+    func fetchAllSwitches() async throws -> [CentralSwitch] {
+        try await fetchSwitches(site: nil, search: nil, limit: 100, next: nil).items
+    }
+
+    func fetchAllClients() async throws -> [CentralClient] {
+        try await fetchClients(site: nil, limit: 100, next: nil).items
+    }
 }
 #endif

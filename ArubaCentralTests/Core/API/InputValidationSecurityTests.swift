@@ -154,7 +154,9 @@ final class InputValidationSecurityTests: XCTestCase {
             return (resp, Data(json.utf8))
         }
 
-        _ = try await sut.searchDevices(query: "anything")
+        _ = try await sut.fetchAllAPs()
+        _ = try await sut.fetchAllSwitches()
+        _ = try await sut.fetchAllClients()
 
         // 3 paginators (APs / Switches / Clients), each capped at maxSearchPages (50).
         XCTAssertEqual(counter.value, 3 * 50,

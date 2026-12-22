@@ -1,45 +1,42 @@
 import SwiftUI
 
+enum AppTab: Hashable {
+    case overview, alerts, devices, clients, search
+}
+
 struct RootView: View {
     @EnvironmentObject private var networkMonitor: NetworkMonitor
     @EnvironmentObject private var apiClient: CentralAPIClient
     @EnvironmentObject private var alertsViewModel: AlertsViewModel
+    @EnvironmentObject private var searchViewModel: SearchViewModel
     @AppStorage("appearance") private var appearanceRaw: String = "system"
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
-    @State private var selectedTab = 0
-    @State private var devicesPath = NavigationPath()
-    @State private var clientsPath = NavigationPath()
+    @State private var selectedTab = AppTab.overview
+    @State private var isShowingSettings = false
+    @State private var settingsClosedCount = 0
     @State private var selectedClient: CentralClient?
     @State private var selectedDevice: SearchResult?
 
     var body: some View {
         ZStack(alignment: .top) {
             TabView(selection: $selectedTab) {
-                dashboardTab
-                    .tabItem { Label("Dashboard", systemImage: "chart.bar") }
-                    .tag(0)
-
-                devicesTab
-                    .tabItem { Label("Devices", systemImage: "wifi") }
-                    .tag(1)
-
-                clientsTab
-                    .tabItem { Label("Clients", systemImage: "person.2") }
-                    .tag(2)
-
-                AlertsView(viewModel: alertsViewModel)
-                    .tabItem {
-                        Label("Alerts", systemImage: alertsViewModel.unacknowledgedCount > 0 ? "bell.badge" : "bell")
+                Tab("Overview", systemImage: "square.grid.2x2", value: AppTab.overview) { overviewTab }
+                Tab("Alerts", systemImage: "bell", value: AppTab.alerts) {
+                    AlertsView(viewModel: alertsViewModel)
+                }
+                .badge(alertsViewModel.unacknowledgedCount)
+                Tab("Devices", systemImage: "wifi", value: AppTab.devices) { devicesTab }
+                Tab("Clients", systemImage: "person.2", value: AppTab.clients) { clientsTab }
+                Tab(value: AppTab.search, role: .search) {
+                    NavigationStack {
+                        SearchView(viewModel: searchViewModel)
+                            .networkDestinations(apiClient: apiClient)
                     }
-                    .badge(alertsViewModel.unacknowledgedCount)
-                    .tag(3)
-
-                settingsTab
-                    .tabItem { Label("Settings", systemImage: "gear") }
-                    .tag(4)
+                }
             }
             .tabViewStyle(.tabBarOnly)
+            .tabBarMinimizeBehavior(.onScrollDown)
             .tint(Color.brandAccent)
 
             if !networkMonitor.isConnected {
@@ -49,6 +46,7 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: networkMonitor.isConnected)
+        .sheet(isPresented: $isShowingSettings, onDismiss: { settingsClosedCount += 1 }) { settingsSheet }
         .preferredColorScheme(colorScheme(for: appearanceRaw))
         // Keeps the Alerts badge current without opening that tab: at launch and on each return.
         .task(id: scenePhase) {
@@ -56,25 +54,27 @@ struct RootView: View {
         }
     }
 
-    @ViewBuilder
-    private var dashboardTab: some View {
-        if sizeClass == .regular {
-            SplitTabView {
-                DashboardView(client: apiClient, onAlertsTapped: { selectedTab = 3 })
-            } content: {
-                Text("Select a site").foregroundColor(.secondary)
-            }
-        } else {
-            NavigationStack {
-                DashboardView(client: apiClient, onAlertsTapped: { selectedTab = 3 })
-                    .navigationDestination(for: AccessPoint.self) { ap in
-                        APDetailView(ap: ap, apiClient: apiClient)
-                    }
-                    .navigationDestination(for: CentralSwitch.self) { sw in
-                        SwitchDetailView(sw: sw, apiClient: apiClient)
-                    }
-            }
+    private var overviewTab: some View {
+        NavigationStack {
+            DashboardView(client: apiClient,
+                          reloadToken: settingsClosedCount,
+                          onAlertsTapped: { selectedTab = .alerts },
+                          onSettingsTapped: { isShowingSettings = true })
+                .networkDestinations(apiClient: apiClient)
         }
+    }
+
+    private var settingsSheet: some View {
+        NavigationStack {
+            SettingsView(apiClient: apiClient)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { isShowingSettings = false }
+                    }
+                }
+        }
+        .tint(Color.brandAccent)
+        .preferredColorScheme(colorScheme(for: appearanceRaw))
     }
 
     @ViewBuilder
@@ -89,26 +89,21 @@ struct RootView: View {
                     } content: {
                         if let selectedDevice {
                             // The id gives each selection its own view model.
-                            NavigationStack { deviceDetail(selectedDevice) }
-                                .id(selectedDevice.id)
+                            NavigationStack {
+                                deviceDetail(selectedDevice)
+                                    .networkDestinations(apiClient: apiClient)
+                            }
+                            .id(selectedDevice.id)
                         } else {
-                            Text("Select a device").foregroundColor(.secondary)
+                            Text("Select a device").foregroundStyle(.secondary)
                         }
                     }
                 }
             }
         } else {
-            NavigationStack(path: $devicesPath) {
-                DevicesView(client: apiClient, searchPath: $devicesPath)
-                    .navigationDestination(for: AccessPoint.self) { ap in
-                        APDetailView(ap: ap, apiClient: apiClient)
-                    }
-                    .navigationDestination(for: CentralSwitch.self) { sw in
-                        SwitchDetailView(sw: sw, apiClient: apiClient)
-                    }
-                    .navigationDestination(for: CentralClient.self) { client in
-                        ClientDetailView(client: client, apiClient: apiClient)
-                    }
+            NavigationStack {
+                DevicesView(client: apiClient)
+                    .networkDestinations(apiClient: apiClient)
             }
         }
     }
@@ -119,6 +114,7 @@ struct RootView: View {
         case .ap(let ap):         APDetailView(ap: ap, apiClient: apiClient)
         case .switch_(let sw):    SwitchDetailView(sw: sw, apiClient: apiClient)
         case .client(let client): ClientDetailView(client: client, apiClient: apiClient)
+        case .site(let site):     SiteDetailView(site: site, apiClient: apiClient)
         }
     }
 
@@ -136,31 +132,13 @@ struct RootView: View {
                     }
                     .id(selectedClient.id)
                 } else {
-                    Text("Select a client").foregroundColor(.secondary)
+                    Text("Select a client").foregroundStyle(.secondary)
                 }
             }
         } else {
-            NavigationStack(path: $clientsPath) {
-                ClientsView(apiClient: apiClient, searchPath: $clientsPath)
-                    .navigationDestination(for: CentralClient.self) { client in
-                        ClientDetailView(client: client, apiClient: apiClient)
-                    }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var settingsTab: some View {
-        if sizeClass == .regular {
-            NavigationSplitView {
-                SettingsView(apiClient: apiClient)
-                    .navigationSplitViewColumnWidth(320)
-            } detail: {
-                Text("").hidden()
-            }
-        } else {
             NavigationStack {
-                SettingsView(apiClient: apiClient)
+                ClientsView(apiClient: apiClient)
+                    .networkDestinations(apiClient: apiClient)
             }
         }
     }
@@ -180,6 +158,7 @@ struct RootView: View {
         .environmentObject(NetworkMonitor())
         .environmentObject(client)
         .environmentObject(AlertsViewModel(apiClient: client))
+        .environmentObject(SearchViewModel(apiClient: client))
 }
 
 // MARK: - Preview Mode (launched with -PreviewMode / -PreviewSiteDetail / -PreviewAPDetail / -PreviewSwitchDetail)
@@ -229,21 +208,13 @@ struct PreviewRootView: View {
         } else if Self.args.contains("-PreviewAlerts") {
             AlertsView(viewModel: alertsVM)
         } else {
-            // Default: -PreviewMode shows Dashboard inside a TabView so the tab bar is visible
+            // Default: -PreviewMode shows the Overview inside a TabView so the tab bar is visible
             TabView {
                 NavigationStack {
-                    DashboardView(client: mock, onAlertsTapped: {})
-                        .navigationDestination(for: Site.self) { site in
-                            SiteDetailView(site: site, apiClient: mock)
-                        }
-                        .navigationDestination(for: AccessPoint.self) { ap in
-                            APDetailView(ap: ap, apiClient: mock)
-                        }
-                        .navigationDestination(for: CentralSwitch.self) { sw in
-                            SwitchDetailView(sw: sw, apiClient: mock)
-                        }
+                    DashboardView(client: mock)
+                        .networkDestinations(apiClient: mock)
                 }
-                .tabItem { Label("Dashboard", systemImage: "chart.bar") }
+                .tabItem { Label("Overview", systemImage: "square.grid.2x2") }
 
                 NavigationStack { DevicesView(client: mock) }
                     .tabItem { Label("Devices", systemImage: "wifi") }

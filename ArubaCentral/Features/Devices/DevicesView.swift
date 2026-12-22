@@ -3,18 +3,13 @@ import SwiftUI
 struct DevicesView: View {
     private let apiClient: CentralAPIClientProtocol
     @StateObject private var viewModel: DevicesViewModel
-    @StateObject private var searchVM: GlobalSearchViewModel
-    @Binding private var searchPath: NavigationPath
     /// Set in split layouts, where a selection fills the detail column instead of pushing.
     private let onSelect: ((SearchResult) -> Void)?
 
     init(client: CentralAPIClientProtocol,
-         searchPath: Binding<NavigationPath> = .constant(NavigationPath()),
          onSelect: ((SearchResult) -> Void)? = nil) {
         self.apiClient = client
         _viewModel = StateObject(wrappedValue: DevicesViewModel(apiClient: client))
-        _searchVM  = StateObject(wrappedValue: GlobalSearchViewModel(apiClient: client))
-        _searchPath = searchPath
         self.onSelect = onSelect
     }
 
@@ -27,15 +22,6 @@ struct DevicesView: View {
         .background(Color.appBackground)
         .navigationTitle("Devices")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchVM.query, prompt: "Name, IP, or MAC")
-        .overlay(alignment: .top) {
-            if !searchVM.query.isEmpty {
-                SearchResultsOverlay(viewModel: searchVM) { result in
-                    handleDeviceSearchSelection(result)
-                }
-                .padding(.top, 8)
-            }
-        }
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Picker("Type", selection: $viewModel.filterType) {
@@ -54,14 +40,8 @@ struct DevicesView: View {
     @ViewBuilder
     private func deviceList(_ items: [DeviceItem]) -> some View {
         if items.isEmpty {
-            VStack(spacing: 12) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 40))
-                    .foregroundStyle(.secondary)
-                Text("No results for \"\(searchVM.query)\"")
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ContentUnavailableView("No devices", systemImage: "wifi.slash",
+                                   description: Text("Central has no devices of this type."))
         } else {
             List(items) { item in
                 switch item {
@@ -105,20 +85,8 @@ struct DevicesView: View {
             case .ap(let ap):         NavigationLink(value: ap) { row() }
             case .switch_(let sw):    NavigationLink(value: sw) { row() }
             case .client(let client): NavigationLink(value: client) { row() }
+            case .site(let site):     NavigationLink(value: site) { row() }
             }
-        }
-    }
-
-    private func handleDeviceSearchSelection(_ result: SearchResult) {
-        searchVM.query = ""
-        if let onSelect {
-            onSelect(result)
-            return
-        }
-        switch result {
-        case .ap(let ap):         searchPath.append(ap)
-        case .switch_(let sw):    searchPath.append(sw)
-        case .client(let client): searchPath.append(client)
         }
     }
 }
