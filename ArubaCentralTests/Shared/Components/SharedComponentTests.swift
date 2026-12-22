@@ -18,42 +18,67 @@ final class SharedComponentTests: XCTestCase {
         XCTAssertEqual(Color.healthColor(for: .critical), Color.healthCritical)
     }
 
-    // MARK: - Color+Brand: brand accent tokens exist
+    // MARK: - Contrast
 
-    func testBrandOrangeIsDefined() {
-        XCTAssertNotNil(UIColor(Color.brandOrange))
+    /// Every color used for text must reach 4.5:1 on each surface it appears on.
+    func testTextColorsAreReadableInBothAppearances() {
+        let text: [(String, Color)] = [
+            ("brandAccent", .brandAccent), ("healthGood", .healthGood), ("healthWarning", .healthWarning),
+            ("healthCritical", .healthCritical), ("statusMinor", .statusMinor), ("statusNeutral", .statusNeutral),
+        ]
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for (name, color) in text {
+                XCTAssertGreaterThanOrEqual(contrast(color, .cardBackground, style), 4.5, "\(name) on card")
+                XCTAssertGreaterThanOrEqual(contrast(color, .appBackground, style), 4.5, "\(name) on background")
+                XCTAssertGreaterThanOrEqual(contrast(.onAccent, color, style), 4.5, "onAccent on \(name)")
+            }
+        }
     }
 
-    func testBrandNavyIsDefined() {
-        XCTAssertNotNil(UIColor(Color.brandNavy))
+    func testStatusColorsAreDistinctFromTheBrand() {
+        XCTAssertNotEqual(Color.healthCritical, Color.brandAccent)
+        XCTAssertNotEqual(Color.healthWarning, Color.brandAccent)
+        XCTAssertNotEqual(Color.healthGood, Color.brandAccent)
     }
 
-    func testBrandOrangeMutedIsDefined() {
-        XCTAssertNotNil(UIColor(Color.brandOrangeMuted))
+    private func contrast(_ a: Color, _ b: Color, _ style: UIUserInterfaceStyle) -> Double {
+        let traits = UITraitCollection(userInterfaceStyle: style)
+        let levels = [a, b].map { luminance(UIColor($0).resolvedColor(with: traits)) }.sorted()
+        return (levels[1] + 0.05) / (levels[0] + 0.05)
     }
 
-    // MARK: - Color+Brand: surface tokens exist
-
-    func testAppBackgroundIsDefined() {
-        XCTAssertNotNil(UIColor(Color.appBackground))
+    private func luminance(_ color: UIColor) -> Double {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        let linear = [red, green, blue].map { value -> Double in
+            let v = Double(value)
+            return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
     }
 
-    func testCardBackgroundIsDefined() {
-        XCTAssertNotNil(UIColor(Color.cardBackground))
+    // MARK: - Brand
+
+    func testBrandImagesExist() {
+        XCTAssertNotNil(UIImage(named: Brand.current.logoAsset))
+        XCTAssertNotNil(UIImage(named: Brand.current.markAsset))
     }
 
-    func testNavBackgroundIsDefined() {
-        XCTAssertNotNil(UIColor(Color.navBackground))
+    // MARK: - Device status
+
+    func testUnknownStatusIsNotShownAsDown() {
+        XCTAssertEqual(DeviceStatus.unknown.label, "Unknown")
+        XCTAssertEqual(DeviceStatus.unknown.longLabel, "Unknown")
+        XCTAssertNotEqual(DeviceStatus.unknown.color, DeviceStatus.down.color)
+        XCTAssertNotEqual(DeviceStatus.unknown.systemImage, DeviceStatus.down.systemImage)
     }
 
-    func testCardBorderIsDefined() {
-        XCTAssertNotNil(UIColor(Color.cardBorder))
-    }
+    // MARK: - Uptime
 
-    // MARK: - Color+Brand: warning amber is distinct from brand orange
-
-    func testHealthWarningIsDistinctFromBrandOrange() {
-        XCTAssertNotEqual(Color.healthWarning, Color.brandOrange)
+    func testUptimeShowsTheTwoLargestUnits() {
+        XCTAssertEqual(UptimeText.short(84 * 86_400 + 3 * 3_600 + 60), "84d 3h")
+        XCTAssertEqual(UptimeText.short(3 * 3_600 + 12 * 60), "3h 12m")
+        XCTAssertEqual(UptimeText.short(59), "0m")
     }
 
     // MARK: - HealthLevel accessibility labels

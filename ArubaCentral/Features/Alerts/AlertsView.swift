@@ -19,9 +19,6 @@ struct AlertsView: View {
             .background(Color.appBackground)
             .navigationTitle("Alerts")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Color.navBackground, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
             .navigationDestination(for: CentralAlert.self) { alert in
                 LiveAlertDetailView(viewModel: viewModel, alert: alert)
             }
@@ -79,7 +76,7 @@ struct AlertsView: View {
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                SeverityFilterChip(label: "All", color: .brandOrange,
+                SeverityFilterChip(label: "All", color: .brandAccent,
                                    isSelected: severityFilter == nil) {
                     severityFilter = nil
                 }
@@ -119,7 +116,7 @@ private struct SeverityFilterChip: View {
         Button(action: action) {
             Text(label)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(isSelected ? .white : color)
+                .foregroundStyle(isSelected ? Color.onAccent : color)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(isSelected ? color : color.opacity(0.12), in: Capsule())

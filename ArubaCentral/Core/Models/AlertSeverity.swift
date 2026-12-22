@@ -24,9 +24,9 @@ extension AlertSeverity {
     var color: Color {
         switch self {
         case .critical: return .healthCritical
-        case .major:    return .healthWarning   // amber #F59E0B — distinct from brandOrange
-        case .minor:    return Color(red: 0.231, green: 0.510, blue: 0.965) // #3B82F6
-        case .info:     return Color(.secondaryLabel)
+        case .major:    return .healthWarning
+        case .minor:    return .statusMinor
+        case .info:     return .statusNeutral
         }
     }
 

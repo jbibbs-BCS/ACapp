@@ -4,17 +4,10 @@ struct StatCardView: View {
     let title: String
     let value: String
     let systemImage: String
-    var accentColor: Color = .brandOrange
-
-    @Environment(\.colorScheme) private var colorScheme
+    var accentColor: Color = .brandAccent
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // 3pt top accent bar
-            Rectangle()
-                .fill(accentColor)
-                .frame(height: 3)
-
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Image(systemName: systemImage)
@@ -38,16 +31,7 @@ struct StatCardView: View {
             .padding(.bottom, 11)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Color.cardBorder, lineWidth: 0.5)
-        )
-        .shadow(
-            color: colorScheme == .light ? .black.opacity(0.06) : .clear,
-            radius: 8, x: 0, y: 2
-        )
+        .cardStyle()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title): \(value)")
     }

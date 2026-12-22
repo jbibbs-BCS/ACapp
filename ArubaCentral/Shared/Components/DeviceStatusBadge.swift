@@ -3,16 +3,16 @@ import SwiftUI
 struct DeviceStatusBadge: View {
     let status: DeviceStatus
 
-    private var color: Color { status == .up ? .healthGood : .healthCritical }
-    private var label: String { status == .up ? "Up" : "Down" }
-
     var body: some View {
-        Text(label)
-            .font(.system(.caption2).weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(color.opacity(0.12), in: Capsule())
+        // The symbol carries the meaning too, so status never depends on color alone.
+        Label(status.label, systemImage: status.systemImage)
+            .labelStyle(.titleAndIcon)
+            .imageScale(.small)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(status.color)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(status.color.opacity(0.12), in: Capsule())
             .accessibilityHidden(true) // parent row provides combined accessibility label
     }
 }
@@ -21,6 +21,7 @@ struct DeviceStatusBadge: View {
     HStack(spacing: 10) {
         DeviceStatusBadge(status: .up)
         DeviceStatusBadge(status: .down)
+        DeviceStatusBadge(status: .unknown)
     }
     .padding()
 }

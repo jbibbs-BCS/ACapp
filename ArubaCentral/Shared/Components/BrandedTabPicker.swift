@@ -15,11 +15,11 @@ struct BrandedTabPicker: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 7)
                         .background(
-                            selection == index ? Color.brandOrange : Color.clear,
+                            selection == index ? Color.brandAccent : Color.clear,
                             in: Capsule()
                         )
                         .foregroundStyle(
-                            selection == index ? Color.white : Color.secondary
+                            selection == index ? Color.onAccent : Color.secondary
                         )
                 }
                 .buttonStyle(.plain)

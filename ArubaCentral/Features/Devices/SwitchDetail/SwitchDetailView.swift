@@ -84,8 +84,8 @@ private struct SwitchOverviewContent: View {
             }
             .listRowBackground(Color.cardBackground)
             Section("Status") {
-                LabeledContent("Status", value: sw.status == .up ? "Online" : "Offline")
-                if let uptime = sw.uptime { LabeledContent("Uptime", value: uptimeString(uptime)) }
+                LabeledContent("Status", value: sw.status.longLabel)
+                if let uptime = sw.uptime { LabeledContent("Uptime", value: UptimeText.short(uptime)) }
                 if let site = sw.siteName { LabeledContent("Site",   value: site) }
             }
             .listRowBackground(Color.cardBackground)
@@ -93,13 +93,6 @@ private struct SwitchOverviewContent: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Color.appBackground)
-    }
-
-    private func uptimeString(_ s: Int) -> String {
-        let d = s / 86400; let h = (s % 86400) / 3600; let m = (s % 3600) / 60
-        if d > 0 { return "\(d)d \(h)h" }
-        if h > 0 { return "\(h)h \(m)m" }
-        return "\(m)m"
     }
 }
 
