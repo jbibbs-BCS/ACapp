@@ -96,6 +96,8 @@ final class DevicesViewModel: ObservableObject {
     let apiClient: CentralAPIClientProtocol
     private var allItems: [DeviceItem] = []
     private let pageSize = 1_000
+    // Same bound as the search paginators (A-4): never follow a `next` cursor forever.
+    private let maxPages = 50
 
     init(apiClient: CentralAPIClientProtocol) {
         self.apiClient = apiClient
@@ -115,16 +117,14 @@ final class DevicesViewModel: ObservableObject {
 
     private func fetch(quietly: Bool) async {
         do {
-            async let apsPage      = apiClient.fetchAPs(site: selectedSite, search: nil,
-                                                        limit: pageSize, next: nil)
-            async let switchesPage = apiClient.fetchSwitches(site: selectedSite, search: nil,
-                                                             limit: pageSize, next: nil)
-            let (aps, switches) = try await (apsPage, switchesPage)
+            async let allAPs      = fetchAllAPs()
+            async let allSwitches = fetchAllSwitches()
+            let (aps, switches) = try await (allAPs, allSwitches)
 
             // Build list: APs first, then switches — stacked members collapsed into one row per stack.
-            var items: [DeviceItem] = aps.items.map { .ap($0) }
+            var items: [DeviceItem] = aps.map { .ap($0) }
             var switchItems: [DeviceItem] = []
-            for entry in switches.items.groupedIntoStacks() {
+            for entry in switches.groupedIntoStacks() {
                 switch entry {
                 case .standalone(let sw): switchItems.append(.switch_(sw))
                 case .stack(let stack):   switchItems.append(.stack(stack))
@@ -141,6 +141,34 @@ final class DevicesViewModel: ObservableObject {
         } catch {
             devicesState.fail(.networkError, quietly: quietly)
         }
+    }
+
+    private func fetchAllAPs() async throws -> [AccessPoint] {
+        var all: [AccessPoint] = []
+        var cursor: String?
+        var pages = 0
+        repeat {
+            let page = try await apiClient.fetchAPs(site: selectedSite, search: nil,
+                                                    limit: pageSize, next: cursor)
+            all.append(contentsOf: page.items)
+            cursor = page.hasMore ? page.next : nil
+            pages += 1
+        } while cursor != nil && pages < maxPages
+        return all
+    }
+
+    private func fetchAllSwitches() async throws -> [CentralSwitch] {
+        var all: [CentralSwitch] = []
+        var cursor: String?
+        var pages = 0
+        repeat {
+            let page = try await apiClient.fetchSwitches(site: selectedSite, search: nil,
+                                                         limit: pageSize, next: cursor)
+            all.append(contentsOf: page.items)
+            cursor = page.hasMore ? page.next : nil
+            pages += 1
+        } while cursor != nil && pages < maxPages
+        return all
     }
 
     // MARK: - Phase 10 helpers

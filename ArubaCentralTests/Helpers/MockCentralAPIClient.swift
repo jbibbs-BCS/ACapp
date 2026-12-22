@@ -21,6 +21,7 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var vlansResult:         Result<[VLAN], APIError>                            = .success([])
     var stackMembersResult:  Result<[StackMember], APIError>                     = .success([])
     var clientsResult:       Result<PaginatedResponse<CentralClient>, APIError>  = .success(.empty())
+    var queuedAPsResults: [Result<PaginatedResponse<AccessPoint>, APIError>] = []
     var queuedClientsResults: [Result<PaginatedResponse<CentralClient>, APIError>] = []
     var clientDetailResult:  Result<CentralClient, APIError>                     = .failure(.networkError)
     var alertsResult:        Result<PaginatedResponse<CentralAlert>, APIError>   = .success(.empty())
@@ -64,6 +65,7 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
         fetchAPsCallCount += 1
         lastSiteFilter  = site
         lastSearchQuery = search
+        if !queuedAPsResults.isEmpty { return try queuedAPsResults.removeFirst().get() }
         return try apsResult.get()
     }
 

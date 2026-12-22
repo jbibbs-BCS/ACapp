@@ -48,17 +48,20 @@ final class APDetailViewModelTests: XCTestCase {
     func testRebootAPCallsClient() async throws {
         await sut.rebootAP()
         XCTAssertEqual(mockClient.rebootCallCount, 1)
+        XCTAssertNotNil(sut.actionNotice)
     }
 
     func testRebootAPSetsErrorOnFailure() async {
         mockClient.rebootError = .serverError(500)
         await sut.rebootAP()
         XCTAssertNotNil(sut.actionError)
+        XCTAssertNil(sut.actionNotice)
     }
 
     func testBlinkLEDCallsClient() async {
         await sut.blinkLED()
         XCTAssertEqual(mockClient.blinkCallCount, 1)
+        XCTAssertNotNil(sut.actionNotice)
     }
 
     func testBlinkLEDSetsErrorOnFailure() async {

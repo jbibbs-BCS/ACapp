@@ -239,6 +239,21 @@ final class CentralAPIClientTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(callCount, 3)
     }
 
+    // MARK: - Alerts
+
+    func testFetchAlertsAsksOnlyForUnclearedAlerts() async throws {
+        let capture = RequestCapture()
+        MockURLProtocol.requestHandler = { request in
+            capture.record(request)
+            return Self.jsonResponse(for: request, json: #"{"items":[],"next":null}"#)
+        }
+        _ = try await sut.fetchAlerts(limit: 100, next: nil)
+
+        let url = try XCTUnwrap(capture.request?.url)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(items?.first { $0.name == "filter" }?.value, "status in ('Active', 'Deferred')")
+    }
+
     // MARK: - Asynchronous actions
 
     func testClearAlertAcceptsJSONResponse() async throws {

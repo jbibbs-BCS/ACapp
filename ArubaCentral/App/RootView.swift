@@ -6,6 +6,7 @@ struct RootView: View {
     @EnvironmentObject private var alertsViewModel: AlertsViewModel
     @AppStorage("appearance") private var appearanceRaw: String = "system"
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab = 0
     @State private var devicesPath = NavigationPath()
     @State private var clientsPath = NavigationPath()
@@ -50,6 +51,10 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.3), value: networkMonitor.isConnected)
         .preferredColorScheme(colorScheme(for: appearanceRaw))
+        // Keeps the Alerts badge current without opening that tab: at launch and on each return.
+        .task(id: scenePhase) {
+            if scenePhase == .active { await alertsViewModel.load() }
+        }
     }
 
     @ViewBuilder
