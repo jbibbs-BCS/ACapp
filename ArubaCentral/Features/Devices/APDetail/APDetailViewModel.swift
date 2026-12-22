@@ -18,10 +18,18 @@ final class APDetailViewModel: ObservableObject {
         self.client = apiClient
     }
 
+    /// Runs each time the screen appears: shows a spinner only when there is nothing to show yet.
     func load() async {
-        detailState  = .loading
-        radiosState  = .loading
-        clientsState = .loading
+        if detailState.value == nil  { detailState  = .loading }
+        if radiosState.value == nil  { radiosState  = .loading }
+        if clientsState.value == nil { clientsState = .loading }
+        await fetch(quietly: true)
+    }
+
+    func refresh() async { await fetch(quietly: false) }
+
+    /// `quietly` only matters for tabs that already have data; the others always show the error.
+    private func fetch(quietly: Bool) async {
         // Load detail + radios together; clients separately so rate-limiting
         // on the paginated client fetch never breaks the Overview/Radios tabs.
         async let detailTask = client.fetchAPDetail(serial: ap.serial)
@@ -31,24 +39,26 @@ final class APDetailViewModel: ObservableObject {
             detailState = .loaded(d)
             radiosState = .loaded(r)
         } catch let error as APIError {
-            detailState  = .error(error)
-            radiosState  = .error(error)
-            clientsState = .error(error)
+            failAll(error, quietly: quietly)
             return
         } catch {
-            detailState  = .error(.networkError)
-            radiosState  = .error(.networkError)
-            clientsState = .error(.networkError)
+            failAll(.networkError, quietly: quietly)
             return
         }
         do {
             let c = try await client.fetchAPClients(serial: ap.serial, limit: 100, next: nil)
             clientsState = .loaded(c.items)
         } catch let error as APIError {
-            clientsState = .error(error)
+            clientsState.fail(error, quietly: quietly)
         } catch {
-            clientsState = .error(.networkError)
+            clientsState.fail(.networkError, quietly: quietly)
         }
+    }
+
+    private func failAll(_ error: APIError, quietly: Bool) {
+        detailState.fail(error, quietly: quietly)
+        radiosState.fail(error, quietly: quietly)
+        clientsState.fail(error, quietly: quietly)
     }
 
     func rebootAP() async {

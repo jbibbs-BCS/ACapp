@@ -13,26 +13,39 @@ final class SiteDetailViewModel: ObservableObject {
     private var apNextCursor:       String? = nil
     private var apHasMore:          Bool    = false
     private var isLoadingMoreAPs:   Bool    = false
+    private var hasExtraAPPages:    Bool    = false
 
     private var switchNextCursor:       String? = nil
     private var switchHasMore:          Bool    = false
     private var isLoadingMoreSwitches:  Bool    = false
+    private var hasExtraSwitchPages:    Bool    = false
 
     init(site: Site, apiClient: CentralAPIClientProtocol) {
         self.site      = site
         self.apiClient = apiClient
     }
 
+    /// Runs each time the screen appears: shows a spinner only when there is nothing to show yet.
+    /// A list scrolled past its first page is left alone, since reloading would cut it back to page one.
     func load() async {
-        apsState      = .loading
-        switchesState = .loading
-        apNextCursor      = nil
-        switchNextCursor  = nil
-
-        async let apsTask      = fetchAPs(next: nil, appending: false)
-        async let switchesTask = fetchSwitches(next: nil, appending: false)
+        async let apsTask: Void      = loadAPs()
+        async let switchesTask: Void = loadSwitches()
         await apsTask
         await switchesTask
+    }
+
+    private func loadAPs() async {
+        let quietly = apsState.value != nil
+        if quietly && hasExtraAPPages { return }
+        if !quietly { apsState = .loading }
+        await fetchAPs(next: nil, appending: false, quietly: quietly)
+    }
+
+    private func loadSwitches() async {
+        let quietly = switchesState.value != nil
+        if quietly && hasExtraSwitchPages { return }
+        if !quietly { switchesState = .loading }
+        await fetchSwitches(next: nil, appending: false, quietly: quietly)
     }
 
     func refresh() async {
@@ -60,12 +73,13 @@ final class SiteDetailViewModel: ObservableObject {
 
     // MARK: - Private fetch
 
-    private func fetchAPs(next: String?, appending: Bool) async {
+    private func fetchAPs(next: String?, appending: Bool, quietly: Bool = false) async {
         do {
             let page = try await apiClient.fetchAPs(site: site.name, search: nil,
                                                     limit: pageSize, next: next)
             apNextCursor = page.next
             apHasMore    = page.hasMore
+            hasExtraAPPages = appending
 
             if appending, case .loaded(let existing) = apsState {
                 apsState = .loaded(existing + page.items)
@@ -73,18 +87,19 @@ final class SiteDetailViewModel: ObservableObject {
                 apsState = .loaded(page.items)
             }
         } catch let error as APIError {
-            if !appending { apsState = .error(error) }
+            if !appending { apsState.fail(error, quietly: quietly) }
         } catch {
-            if !appending { apsState = .error(.networkError) }
+            if !appending { apsState.fail(.networkError, quietly: quietly) }
         }
     }
 
-    private func fetchSwitches(next: String?, appending: Bool) async {
+    private func fetchSwitches(next: String?, appending: Bool, quietly: Bool = false) async {
         do {
             let page = try await apiClient.fetchSwitches(site: site.name, search: nil,
                                                          limit: pageSize, next: next)
             switchNextCursor = page.next
             switchHasMore    = page.hasMore
+            hasExtraSwitchPages = appending
 
             let switches: [CentralSwitch]
             if appending, case .loaded(let existing) = switchesState {
@@ -98,9 +113,9 @@ final class SiteDetailViewModel: ObservableObject {
             }
             switchesState = .loaded(sorted)
         } catch let error as APIError {
-            if !appending { switchesState = .error(error) }
+            if !appending { switchesState.fail(error, quietly: quietly) }
         } catch {
-            if !appending { switchesState = .error(.networkError) }
+            if !appending { switchesState.fail(.networkError, quietly: quietly) }
         }
     }
 }

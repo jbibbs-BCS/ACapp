@@ -32,7 +32,7 @@ struct APDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { actionMenu }
         .task { await viewModel.load() }
-        .refreshable { await viewModel.load() }
+        .refreshable { await viewModel.refresh() }
         .alert("Action Failed", isPresented: Binding(
             get: { viewModel.actionError != nil },
             set: { if !$0 { viewModel.actionError = nil } }

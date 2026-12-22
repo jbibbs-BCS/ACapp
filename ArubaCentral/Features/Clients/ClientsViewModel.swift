@@ -35,25 +35,34 @@ final class ClientsViewModel: ObservableObject {
         selectedSite = site
         guard let site else { clientsState = .idle; return }
         clientsState = .loading
+        await fetchClients(site: site, showingPages: true)
+    }
 
+    /// Keeps the list on screen until the new one is complete: removing it mid-refresh makes
+    /// SwiftUI cancel the refresh.
+    func refresh() async {
+        guard let site = selectedSite, clientsState.value != nil else {
+            await selectSite(selectedSite)
+            return
+        }
+        await fetchClients(site: site, showingPages: false)
+    }
+
+    private func fetchClients(site: String, showingPages: Bool) async {
         var all: [CentralClient] = []
         var cursor: String? = nil
         do {
             repeat {
                 let page = try await client.fetchClients(site: site, limit: pageSize, next: cursor)
                 all.append(contentsOf: page.items)
+                guard selectedSite == site else { return }
                 cursor = page.next
-                clientsState = .loaded(all)
+                if showingPages || cursor == nil { clientsState = .loaded(all) }
             } while cursor != nil
         } catch let error as APIError {
-            if all.isEmpty { clientsState = .error(error) }
+            if selectedSite == site, all.isEmpty || !showingPages { clientsState = .error(error) }
         } catch {
-            if all.isEmpty { clientsState = .error(.networkError) }
+            if selectedSite == site, all.isEmpty || !showingPages { clientsState = .error(.networkError) }
         }
     }
-
-    func refresh() async {
-        await selectSite(selectedSite)
-    }
-
 }

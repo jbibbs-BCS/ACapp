@@ -46,6 +46,18 @@ final class DevicesViewModelTests: XCTestCase {
         guard case .error = sut.devicesState else { return XCTFail("Expected error") }
     }
 
+    func testReturningUpdatesTheListAndKeepsItOnFailure() async {
+        mockClient.apsResult = .success(.of([makeAP("AP1")]))
+        await sut.load()
+        mockClient.apsResult = .success(.of([makeAP("AP1"), makeAP("AP2")]))
+        await sut.load()
+        XCTAssertEqual(sut.devicesState.value?.count, 2)
+
+        mockClient.apsResult = .failure(.rateLimited)
+        await sut.load()
+        XCTAssertEqual(sut.devicesState.value?.count, 2)
+    }
+
     // MARK: - Filter type
 
     func testFilterTypeAPShowsOnlyAPs() async {

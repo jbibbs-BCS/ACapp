@@ -13,6 +13,14 @@ enum APIError: Error, Equatable {
     case invalidRequest
     case unknown(String)
 
+    /// Likely to pass on its own, so data already on screen is still worth showing.
+    var isTransient: Bool {
+        switch self {
+        case .networkError, .rateLimited, .serverError: return true
+        default: return false
+        }
+    }
+
     var userMessage: String {
         switch self {
         case .unauthorized:
