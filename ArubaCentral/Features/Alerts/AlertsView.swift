@@ -2,23 +2,39 @@ import SwiftUI
 
 struct AlertsView: View {
     @ObservedObject var viewModel: AlertsViewModel
+    /// Sites where the Overview counts critical alerts, to notice when this list disagrees.
+    var criticalSites: [Site] = []
+    var apiClient: CentralAPIClientProtocol?
 
     var body: some View {
-        NavigationStack { AlertList(viewModel: viewModel) }
-            .task { await viewModel.load() }
+        NavigationStack {
+            AlertList(viewModel: viewModel, expected: criticalSites.reduce(0) { $0 + $1.criticalAlertCount },
+                      expectedSeverity: .critical, report: report)
+        }
+        .task { await viewModel.load() }
+    }
+
+    private var report: (() async -> String)? {
+        guard let apiClient, let site = criticalSites.first else { return nil }
+        return { await apiClient.alertReport(siteId: site.id) }
     }
 }
 
 /// Open alerts at one site, reached from its page.
 struct SiteAlertsView: View {
     @StateObject private var viewModel: AlertsViewModel
+    private let site: Site
+    private let apiClient: CentralAPIClientProtocol
 
     init(site: Site, apiClient: CentralAPIClientProtocol) {
+        self.site = site
+        self.apiClient = apiClient
         _viewModel = StateObject(wrappedValue: AlertsViewModel(apiClient: apiClient, siteId: site.id))
     }
 
     var body: some View {
-        AlertList(viewModel: viewModel)
+        AlertList(viewModel: viewModel, expected: site.alertCount, expectedSeverity: nil,
+                  report: { await apiClient.alertReport(siteId: site.id) })
             .navigationBarTitleDisplayMode(.inline)
             .task { await viewModel.load() }
     }
@@ -26,6 +42,13 @@ struct SiteAlertsView: View {
 
 private struct AlertList: View {
     @ObservedObject var viewModel: AlertsViewModel
+    /// How many alerts Central's site summary counts, of one severity or of all.
+    let expected: Int
+    let expectedSeverity: AlertSeverity?
+    let report: (() async -> String)?
+
+    @State private var reportState = ReportState.idle
+    private enum ReportState { case idle, working, copied }
     @State private var severityFilter: AlertSeverity?
     @State private var alertToClear: CentralAlert?
 
@@ -62,7 +85,9 @@ private struct AlertList: View {
 
     private func alertList(_ openAlerts: [CentralAlert]) -> some View {
         let shown = severityFilter.map { severity in openAlerts.filter { $0.severity == severity } } ?? openAlerts
+        let missing = severityFilter == nil ? viewModel.missingCount(expected: expected, severity: expectedSeverity) : 0
         return List {
+            if missing > 0 { mismatchSection }
             ForEach(AlertSeverity.byImportance, id: \.self) { severity in
                 let group = shown.filter { $0.severity == severity }
                 if !group.isEmpty {
@@ -90,7 +115,7 @@ private struct AlertList: View {
         .refreshable { await viewModel.refresh() }
         .safeAreaInset(edge: .top, spacing: 0) { filterBar(openAlerts) }
         .overlay {
-            if shown.isEmpty, !viewModel.canLoadMore {
+            if shown.isEmpty, !viewModel.canLoadMore, missing == 0 {
                 ContentUnavailableView(
                     severityFilter.map { "No \($0.rawValue.lowercased()) alerts" } ?? "No open alerts",
                     systemImage: "checkmark.circle",
@@ -98,6 +123,45 @@ private struct AlertList: View {
                 )
             }
         }
+    }
+
+    /// Never lets a short list pass for good news when Central's own numbers disagree.
+    private var mismatchSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Central\u{2019}s numbers disagree", systemImage: "exclamationmark.triangle.fill")
+                    .font(.headline)
+                    .foregroundStyle(Color.healthWarning)
+                Text(mismatchText)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if let report {
+                    Button {
+                        reportState = .working
+                        Task {
+                            UIPasteboard.general.string = await report()
+                            reportState = .copied
+                        }
+                    } label: {
+                        switch reportState {
+                        case .idle:    Text("Copy Details")
+                        case .working: ProgressView()
+                        case .copied:  Label("Copied", systemImage: "checkmark")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(reportState == .working)
+                }
+            }
+            .padding(.vertical, 6)
+        }
+        .listRowBackground(Color.cardBackground)
+    }
+
+    private var mismatchText: String {
+        let kind = expectedSeverity.map { "\($0.rawValue.lowercased()) " } ?? ""
+        return "Its site summary counts \(expected) \(kind)alert\(expected == 1 ? "" : "s"), more than it lists as open. "
+            + "Check Central before assuming all is well."
     }
 
     private func row(_ alert: CentralAlert) -> some View {

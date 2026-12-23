@@ -20,6 +20,18 @@ final class AlertsViewModel: ObservableObject {
         return alerts.filter { !$0.isCleared }.count
     }
 
+    /// Severities of alerts cleared here since Central's site summary was last read.
+    private var clearedSinceSummary: [AlertSeverity] = []
+
+    func siteSummaryUpdated() { clearedSinceSummary = [] }
+
+    /// How many alerts Central's site summary counts that this list lacks. 0 until every page is in.
+    func missingCount(expected: Int, severity: AlertSeverity?) -> Int {
+        guard case .loaded(let alerts) = alertsState, !hasMore else { return 0 }
+        let listed = alerts.filter { !$0.isCleared }.map(\.severity) + clearedSinceSummary
+        return max(0, expected - listed.filter { severity == nil || $0 == severity }.count)
+    }
+
     init(apiClient: CentralAPIClientProtocol, siteId: String? = nil) {
         self.client = apiClient
         self.siteId = siteId
@@ -65,6 +77,7 @@ final class AlertsViewModel: ObservableObject {
         }
         do {
             try await client.clearAlert(key: key, reason: reason)
+            clearedSinceSummary.append(target.severity)
             // Update locally — mark as cleared without a full refetch
             if case .loaded(let alerts) = alertsState {
                 let updated = alerts.map { alert in

@@ -13,6 +13,7 @@ protocol CentralAPIClientProtocol: AnyObject {
     // Switches
     func fetchSwitches(site: String?, search: String?, limit: Int, next: String?) async throws -> PaginatedResponse<CentralSwitch>
     func fetchSwitchDetail(serial: String) async throws -> CentralSwitch
+    func fetchSwitchVitals(serial: String) async throws -> SwitchVitals
     func fetchSwitchInterfaces(serial: String) async throws -> [SwitchInterface]
     func fetchSwitchVLANs(serial: String) async throws -> [VLAN]
     func fetchStackMembers(serial: String) async throws -> [StackMember]
@@ -20,9 +21,12 @@ protocol CentralAPIClientProtocol: AnyObject {
     // Clients
     func fetchClients(site: String?, limit: Int, next: String?) async throws -> PaginatedResponse<CentralClient>
     func fetchClientDetail(macAddress: String) async throws -> CentralClient
+    func fetchClientRecord(macAddress: String) async throws -> ClientRecord
 
     // Alerts
     func fetchAlerts(limit: Int, next: String?, siteId: String?) async throws -> PaginatedResponse<CentralAlert>
+    /// What Central answers to several ways of asking for the same alerts, as text to share.
+    func alertReport(siteId: String) async -> String
     func clearAlert(key: String, reason: AlertClearReason) async throws
 
     // Actions

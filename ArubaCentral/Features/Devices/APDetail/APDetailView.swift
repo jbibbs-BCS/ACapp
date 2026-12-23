@@ -16,8 +16,16 @@ struct APDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            BrandedTabPicker(tabs: ["Overview", "Radios", "Clients"], selection: $selectedTab)
-                .padding(.vertical, 8)
+            Picker("Section", selection: $selectedTab) {
+                Text("Overview").tag(0)
+                Text("Radios").tag(1)
+                Text("Clients").tag(2)
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .frame(maxWidth: 700)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
 
             Group {
                 switch selectedTab {

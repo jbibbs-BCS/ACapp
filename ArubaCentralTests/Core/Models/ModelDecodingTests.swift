@@ -320,6 +320,13 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(alert.createdAt.timeIntervalSince1970, 1765350273.352, accuracy: 1.0)
     }
 
+    func testAlertSeverityIgnoresCase() throws {
+        for text in ["Critical", "CRITICAL", "critical"] {
+            let json = Data(#"{"id":"a","name":"n","severity":"\#(text)","createdAt":"2025-12-10T08:31:36.710Z"}"#.utf8)
+            XCTAssertEqual(try decoder.decode(CentralAlert.self, from: json).severity, .critical, text)
+        }
+    }
+
     func testAlertActiveStatusIsNotCleared() throws {
         let json = """
         {

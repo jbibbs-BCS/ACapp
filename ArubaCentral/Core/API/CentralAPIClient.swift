@@ -377,6 +377,10 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         return try await perform(request)
     }
 
+    func fetchSwitchVitals(serial: String) async throws -> SwitchVitals {
+        try await perform(try await buildRequest(path: "/network-monitoring/v1/switches/\(try pathSegment(serial))"))
+    }
+
     func fetchSwitchInterfaces(serial: String) async throws -> [SwitchInterface] {
         let request = try await buildRequest(path: "/network-monitoring/v1/switches/\(try pathSegment(serial))/interfaces")
         let response: SwitchInterfaceListResponse = try await perform(request)
@@ -428,11 +432,18 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     }
 
     func fetchClientDetail(macAddress: String) async throws -> CentralClient {
+        try await perform(try await clientRequest(macAddress: macAddress))
+    }
+
+    func fetchClientRecord(macAddress: String) async throws -> ClientRecord {
+        try await perform(try await clientRequest(macAddress: macAddress))
+    }
+
+    private func clientRequest(macAddress: String) async throws -> URLRequest {
         let canonicalMACAddress = canonicalClientMAC(macAddress)
-        let request = try await buildRequest(
+        return try await buildRequest(
             path: "/network-monitoring/v1/clients/\(try pathSegment(canonicalMACAddress))"
         )
-        return try await perform(request)
     }
 
     private func canonicalClientMAC(_ macAddress: String) -> String {
@@ -459,6 +470,50 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         let request = try await buildRequest(path: "/network-notifications/v1/alerts", queryItems: queryItems)
         let response: AlertListResponse = try await perform(request)
         return PaginatedResponse(items: response.items, total: nil, next: response.next)
+    }
+
+    func alertReport(siteId: String) async -> String {
+        let site = "siteId eq '\(odataEscaped(siteId))'"
+        let open = "status in ('Active', 'Deferred')"
+        let alerts = "/network-notifications/v1/alerts"
+        let counts = alerts + "/classification"
+        let questions: [(String, String, [String: String])] = [
+            ("All, by status", counts, ["type": "status"]),
+            ("Open, by severity", counts, ["type": "severity", "filter": open]),
+            ("Site, by status", counts, ["type": "status", "filter": site]),
+            ("Site, by severity", counts, ["type": "severity", "filter": site]),
+            ("Site, any status", alerts, ["limit": "5", "filter": site]),
+            ("Site, active", alerts, ["limit": "5", "filter": "status eq 'Active' and " + site]),
+            ("Site, open", alerts, ["limit": "5", "filter": open + " and " + site]),
+        ]
+        var lines = ["Site ID \(siteId)"]
+        let sites = await reply("/network-monitoring/v1/sites-health", ["limit": "1000", "offset": "0"])
+        let summary = (sites.body?["items"] as? [[String: Any]])?.first { "\($0["id"] ?? "")" == siteId }
+        lines.append("Site summary: \(summary?["alerts"] ?? "HTTP \(sites.code), site not found")")
+        for (name, path, query) in questions {
+            lines.append("\(name): \(await answer(path, query))")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Only counts, states and times: no device names, addresses or credentials.
+    private func answer(_ path: String, _ query: [String: String]) async -> String {
+        let (code, content) = await reply(path, query)
+        guard code == 200, let body = content else { return code == 0 ? "no answer" : "HTTP \(code)" }
+        if let groups = body["classificationData"] as? [[String: Any]] {
+            return groups.map { "\($0["name"] ?? "?") \($0["count"] ?? "?")" }.joined(separator: ", ")
+        }
+        let list = body["items"] as? [[String: Any]] ?? []
+        let rows = list.prefix(5).map { "\n  \($0["severity"] ?? "?") \($0["status"] ?? "?") \($0["createdAt"] ?? "?")" }
+        return "total \(body["total"] ?? "?"), \(list.count) returned" + rows.joined()
+    }
+
+    private func reply(_ path: String, _ query: [String: String]) async -> (code: Int, body: [String: Any]?) {
+        let items = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        guard let request = try? await buildRequest(path: path, queryItems: items),
+              let (data, response) = try? await session.data(for: request) else { return (0, nil) }
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0,
+                (try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
     }
 
     func clearAlert(key: String, reason: AlertClearReason) async throws {

@@ -52,7 +52,7 @@ struct CentralAlert: Codable, Identifiable, Equatable, Hashable {
         id            = try c.decode(String.self, forKey: .id)
         key           = try? c.decode(String.self, forKey: .key)
         name          = try c.decode(String.self, forKey: .name)
-        severity      = (try? c.decode(AlertSeverity.self, forKey: .severity)) ?? .info
+        severity      = (try? c.decode(String.self, forKey: .severity)).flatMap(AlertSeverity.init(central:)) ?? .info
         description   = try? c.decode(String.self, forKey: .description)
         category      = try? c.decode(String.self, forKey: .category)
         deviceType    = try? c.decode(String.self, forKey: .deviceType)

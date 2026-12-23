@@ -44,6 +44,8 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var clearAlertCallCount        = 0
     var lastClearedAlertKey: String? = nil
     var lastAlertSiteId: String? = nil
+    var vitalsResult: Result<SwitchVitals, APIError> = .failure(.networkError)
+    var clientRecordResult: Result<ClientRecord, APIError> = .failure(.networkError)
     var bounceCalls: [String] = []
     var bounceResult: Result<PortBounceOutcome, APIError> = .success(.bounced)
     var lastClearReason: AlertClearReason? = nil
@@ -93,6 +95,10 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
         return try switchDetailResult.get()
     }
 
+    func fetchSwitchVitals(serial: String) async throws -> SwitchVitals {
+        return try vitalsResult.get()
+    }
+
     func fetchSwitchInterfaces(serial: String) async throws -> [SwitchInterface] {
         return try interfacesResult.get()
     }
@@ -127,11 +133,17 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
         return try clientDetailResult.get()
     }
 
+    func fetchClientRecord(macAddress: String) async throws -> ClientRecord {
+        return try clientRecordResult.get()
+    }
+
     func fetchAlerts(limit: Int, next: String?, siteId: String?) async throws -> PaginatedResponse<CentralAlert> {
         lastAlertSiteId = siteId
         fetchAlertsCallCount += 1
         return try alertsResult.get()
     }
+
+    func alertReport(siteId: String) async -> String { "report for \(siteId)" }
 
     func clearAlert(key: String, reason: AlertClearReason) async throws {
         lastClearedAlertKey = key

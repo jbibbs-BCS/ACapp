@@ -5,6 +5,15 @@ enum SwitchPlatform: String, Equatable {
     case cx
     case aosS = "aos-s"
 
+    /// Central's own name for the platform, when the switch page has it.
+    init?(switchType: String?) {
+        switch switchType?.lowercased() {
+        case "cx":            self = .cx
+        case "pvos", "aos-s": self = .aosS
+        default:              return nil
+        }
+    }
+
     /// Read from the model number ("AS-2930F", "CX 6300M 24-port"). Nil when it isn't a known
     /// family, so actions stay hidden rather than going to the wrong API.
     init?(model: String) {
@@ -54,24 +63,42 @@ struct PortBounceTarget: Equatable {
     let deviceId: String        // stack ID for stacks, serial otherwise
     let switchName: String
     let platform: SwitchPlatform
+    /// Ports Central lists as uplinks.
+    let uplinks: Set<String>
 
-    init?(_ sw: CentralSwitch) {
-        guard let platform = SwitchPlatform(model: sw.model) else { return nil }
+    init?(_ sw: CentralSwitch, vitals: SwitchVitals? = nil) {
+        guard let platform = SwitchPlatform(switchType: vitals?.switchType) ?? SwitchPlatform(model: sw.model) else {
+            return nil
+        }
+        self.uplinks = vitals?.uplinks ?? []
         self.deviceId   = sw.stackId ?? sw.serial
         self.switchName = sw.name
         self.platform   = platform
     }
 }
 
+extension PortBounceTarget {
+    /// Why bouncing this port needs care, or nil for an ordinary port.
+    func warning(for port: SwitchInterface) -> String? {
+        uplinks.contains(port.portId) ? SwitchInterface.uplinkWarning : port.bounceWarning
+    }
+}
+
 extension SwitchInterface {
+    static let uplinkWarning = "This looks like an uplink to network equipment. Bouncing it could take other devices offline, "
+        + "including your own connection to Central."
+
+    /// The device on the other end is network equipment.
+    var isUplink: Bool {
+        let role = (neighbourRole ?? "").lowercased().filter(\.isLetter)
+        return role.contains("switch") || role.contains("gateway") || role.contains("router")
+    }
+
     /// Why bouncing this port could affect more than one device, or nil for an ordinary port.
     var bounceWarning: String? {
         // Letters only, so "Access Point" and "ACCESS_POINT" read the same.
         let role = (neighbourRole ?? "").lowercased().filter(\.isLetter)
-        if role.contains("switch") || role.contains("gateway") || role.contains("router") {
-            return "This looks like an uplink to network equipment. Bouncing it could take other devices offline, "
-                + "including your own connection to Central."
-        }
+        if isUplink { return Self.uplinkWarning }
         if role.contains("accesspoint") || role == "ap" {
             return "An access point is connected here. Its Wi-Fi clients will drop."
         }

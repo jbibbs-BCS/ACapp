@@ -26,10 +26,12 @@ final class PortBounceViewModel: ObservableObject {
         self.apiClient = apiClient
     }
 
+    var warning: String? { target.warning(for: port) }
+
     /// Risky ports need their number typed first.
     var canBounce: Bool {
         guard state == .ready else { return false }
-        return port.bounceWarning == nil
+        return warning == nil
             || typedPort.trimmingCharacters(in: .whitespacesAndNewlines)
                 .caseInsensitiveCompare(port.portId) == .orderedSame
     }
@@ -72,7 +74,7 @@ struct PortBounceView: View {
                     Text(viewModel.kind.effect)
                 }
 
-                if let warning = viewModel.port.bounceWarning {
+                if let warning = viewModel.warning {
                     Section {
                         Label(warning, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(Color.healthCritical)
