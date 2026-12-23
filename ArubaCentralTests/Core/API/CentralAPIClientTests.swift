@@ -252,6 +252,27 @@ final class CentralAPIClientTests: XCTestCase {
                        "status in ('Active', 'Deferred') and siteId eq '42''x'")
     }
 
+    func testCriticalAlertCountComesFromOpenAlerts() async throws {
+        let capture = RequestCapture()
+        MockURLProtocol.requestHandler = { request in
+            capture.record(request)
+            return Self.jsonResponse(for: request, json: #"{"classificationData":[{"name":"Info","count":16},{"name":"Critical","count":3}]}"#)
+        }
+        let count = try await sut.fetchCriticalAlertCount()
+        XCTAssertEqual(count, 3)
+        let url = try XCTUnwrap(capture.request?.url)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(items?.first { $0.name == "filter" }?.value, "status in ('Active', 'Deferred')")
+    }
+
+    func testCriticalAlertCountIsZeroWhenCentralListsNone() async throws {
+        MockURLProtocol.requestHandler = { request in
+            Self.jsonResponse(for: request, json: #"{"classificationData":[{"name":"Info","count":16},{"name":"Major","count":10}]}"#)
+        }
+        let count = try await sut.fetchCriticalAlertCount()
+        XCTAssertEqual(count, 0)
+    }
+
     func testAlertReportGivesCountsWithoutDeviceNames() async {
         MockURLProtocol.requestHandler = { request in
             switch request.url?.path {

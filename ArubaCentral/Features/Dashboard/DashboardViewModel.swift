@@ -6,6 +6,7 @@ final class DashboardViewModel: ObservableObject {
     @Published private(set) var sitesState: LoadState<[Site]> = .idle
     @Published private(set) var updatedAt: Date?
     @Published private var downBySite: [String: Int]?
+    @Published private var criticalAlerts: Int?
 
     /// Nothing to show and the credentials are missing or refused.
     var needsCredentials: Bool {
@@ -13,7 +14,7 @@ final class DashboardViewModel: ObservableObject {
     }
 
     var summary: NetworkSummary {
-        NetworkSummary(sites: sitesState.value ?? [], downBySite: downBySite)
+        NetworkSummary(sites: sitesState.value ?? [], downBySite: downBySite, criticalAlerts: criticalAlerts)
     }
 
     private let client: CentralAPIClientProtocol
@@ -50,7 +51,15 @@ final class DashboardViewModel: ObservableObject {
             sitesState.fail(.networkError, quietly: quietly)
             return
         }
-        await countDownDevices()
+        async let down: Void = countDownDevices()
+        async let critical: Void = countCriticalAlerts()
+        _ = await (down, critical)
+    }
+
+    /// Shows no number rather than an old one if this fails.
+    private func countCriticalAlerts() async {
+        let count = try? await client.fetchCriticalAlertCount()
+        if !Task.isCancelled { criticalAlerts = count }
     }
 
     /// Site health scores rate how well devices run, not whether they are online, so the number

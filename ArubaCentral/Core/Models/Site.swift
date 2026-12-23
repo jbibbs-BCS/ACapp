@@ -8,7 +8,6 @@ struct Site: Codable, Identifiable, Equatable, Hashable {
     let clientCount: Int    // total connected clients
     let alertCount: Int     // total active alerts
     let upDeviceCount: Int  // good + fair devices (from devices.health.groups)
-    let criticalAlertCount: Int
     let address: SiteAddress?
     /// Why Central scored the site as it did; empty when nothing is wrong.
     let reasons: [SiteHealthReason]
@@ -26,13 +25,12 @@ struct Site: Codable, Identifiable, Equatable, Hashable {
     // Explicit init for tests and previews (API decoding uses init(from:) below)
     init(id: String, name: String, healthPct: Int,
          deviceCount: Int, clientCount: Int, alertCount: Int = 0,
-         upDeviceCount: Int? = nil, criticalAlertCount: Int = 0, address: SiteAddress? = nil,
+         upDeviceCount: Int? = nil, address: SiteAddress? = nil,
          reasons: [SiteHealthReason] = []) {
         self.id = id; self.name = name; self.healthPct = healthPct
         self.deviceCount = deviceCount; self.clientCount = clientCount
         self.alertCount = alertCount
         self.upDeviceCount = upDeviceCount ?? deviceCount
-        self.criticalAlertCount = criticalAlertCount
         self.address = address
         self.reasons = reasons
     }
@@ -56,12 +54,8 @@ extension Site {
         let health: HealthContainer?
     }
     private struct AlertsContainer: Decodable {
-        struct Group: Decodable {
-            let name: String?
-            let count: Int?
-        }
+        // Its severity groups are left out: they disagree with the alerts service.
         let totalCount: Int
-        let groups: [Group]?
     }
 
     enum CodingKeys: String, CodingKey {
@@ -86,9 +80,6 @@ extension Site {
         clientCount  = (try? c.decode(CountContainer.self, forKey: .clients))?.count ?? 0
         let alerts   = try? c.decode(AlertsContainer.self, forKey: .alerts)
         alertCount   = alerts?.totalCount ?? 0
-        criticalAlertCount = alerts?.groups?.first {
-            $0.name?.caseInsensitiveCompare("Critical") == .orderedSame
-        }?.count ?? 0
         address      = try? c.decode(SiteAddress.self, forKey: .address)
         reasons      = ((try? c.decode([SiteHealthReason].self, forKey: .reasons)) ?? []).filter(\.isProblem)
     }

@@ -141,6 +141,16 @@ final class DashboardViewModelTests: XCTestCase {
         XCTAssertEqual(sut.sitesState.value?.count, 1)
     }
 
+    func testCriticalAlertsAreCountedOrLeftUnknown() async {
+        mockClient.sitesResult = .success([makeSite(id: "s1", name: "HQ", score: 90)])
+        mockClient.criticalAlertsResult = .success(3)
+        await sut.load()
+        XCTAssertEqual(sut.summary.criticalAlerts, 3)
+        mockClient.criticalAlertsResult = .failure(.networkError)
+        await sut.refresh()
+        XCTAssertNil(sut.summary.criticalAlerts)
+    }
+
     private func makeAP(_ serial: String, _ status: DeviceStatus, site: String) -> AccessPoint {
         AccessPoint(serial: serial, name: serial, model: "AP-635", status: status, ipAddress: nil, macAddress: "",
                     firmware: nil, uptime: nil, site: site, clientCount: nil)

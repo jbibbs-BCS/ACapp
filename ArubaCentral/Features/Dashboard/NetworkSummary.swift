@@ -14,11 +14,12 @@ struct NetworkSummary: Equatable {
     let needsAttention: [Entry]
     let healthy: [Entry]
     let down: Int?
-    let criticalAlerts: Int
+    /// Nil until counted, or if that failed.
+    let criticalAlerts: Int?
     let clients: Int
 
     /// `downBySite` is keyed by site name. Nil means the device lists haven't loaded.
-    init(sites: [Site], downBySite: [String: Int]?) {
+    init(sites: [Site], downBySite: [String: Int]?, criticalAlerts: Int? = nil) {
         let entries = sites.map { site in
             Entry(site: site, down: downBySite.map { $0[site.name] ?? 0 })
         }
@@ -33,7 +34,7 @@ struct NetworkSummary: Equatable {
             .filter { $0.site.healthLevel == .good }
             .sorted { $0.site.name.localizedStandardCompare($1.site.name) == .orderedAscending }
         down = downBySite == nil ? nil : entries.reduce(0) { $0 + ($1.down ?? 0) }
-        criticalAlerts = sites.reduce(0) { $0 + $1.criticalAlertCount }
+        self.criticalAlerts = criticalAlerts
         clients = sites.reduce(0) { $0 + $1.clientCount }
     }
 

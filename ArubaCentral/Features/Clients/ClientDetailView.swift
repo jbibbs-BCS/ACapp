@@ -122,7 +122,7 @@ struct ClientDetailView: View {
                 if let siteName = client.siteName {
                     let hop = HopRow(systemImage: "building.2", title: siteName, detail: siteDetail, isLast: true)
                     if let site = viewModel.site {
-                        NavigationLink { SiteDetailView(site: site, apiClient: apiClient) } label: { hop.withChevron }
+                        NavigationLink(value: site) { hop.withChevron }
                     } else {
                         hop
                     }
@@ -158,16 +158,19 @@ struct ClientDetailView: View {
     private func hopLink(_ hop: HopRow, to device: SearchResult?) -> some View {
         switch device {
         case .ap(let ap):
-            NavigationLink { APDetailView(ap: ap, apiClient: apiClient) } label: { hop.withChevron }
+            NavigationLink(value: ap) { hop.withChevron }
         case .switch_(let sw):
-            NavigationLink { SwitchDetailView(sw: sw, apiClient: apiClient, highlightedPort: client.port) } label: { hop.withChevron }
+            PageLink(id: "switch-\(sw.serial)-port-\(client.port ?? "")") {
+                SwitchDetailView(sw: sw, apiClient: apiClient, highlightedPort: client.port)
+            } label: { hop.withChevron }
         default:
             hop
         }
     }
 }
 
-private extension CentralClient {
+extension CentralClient {
+    /// A symbol for the kind of device it is.
     var symbol: String {
         let kind = [clientFunction, clientCategory, clientOperatingSystem].compactMap { $0?.lowercased() }.joined(separator: " ")
         if kind.contains("print") { return "printer" }

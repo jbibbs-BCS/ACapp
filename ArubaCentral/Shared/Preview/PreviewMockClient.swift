@@ -11,7 +11,6 @@ final class PreviewMockClient: CentralAPIClientProtocol {
             Site(id: "s2", name: "Branch Office",  healthPct: 62, deviceCount: 10, clientCount: 47,  alertCount: 2,
                  address: SiteAddress(address: "1 Ferry Building", city: "San Francisco", state: "CA", zipCode: "94111", country: "US")),
             Site(id: "s3", name: "Warehouse",      healthPct: 15, deviceCount: 5,  clientCount: 12,  alertCount: 5,
-                 criticalAlertCount: 2,
                  address: SiteAddress(address: "55 Music Concourse Dr", city: "San Francisco", state: "CA", zipCode: "94118", country: "US")),
         ]
     }
@@ -174,6 +173,8 @@ final class PreviewMockClient: CentralAPIClientProtocol {
     }
 
     // MARK: - Actions
+
+    func fetchCriticalAlertCount() async throws -> Int { 2 }
 
     func alertReport(siteId: String) async -> String { "" }
 

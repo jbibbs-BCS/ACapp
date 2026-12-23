@@ -18,14 +18,13 @@ struct RootView: View {
     @State private var selectedClient: CentralClient?
     @State private var selectedDevice: SearchResult?
     @State private var deviceFilter = DeviceFilter()
-    @State private var criticalSites: [Site] = []
 
     var body: some View {
         ZStack(alignment: .top) {
             TabView(selection: $selectedTab) {
                 Tab("Overview", systemImage: "square.grid.2x2", value: AppTab.overview) { overviewTab }
                 Tab("Alerts", systemImage: "bell", value: AppTab.alerts) {
-                    AlertsView(viewModel: alertsViewModel, criticalSites: criticalSites, apiClient: apiClient)
+                    AlertsView(viewModel: alertsViewModel)
                 }
                 .badge(alertsViewModel.unacknowledgedCount)
                 Tab("Devices", systemImage: "wifi", value: AppTab.devices) { devicesTab }
@@ -65,11 +64,7 @@ struct RootView: View {
                               if tab == .devices { deviceFilter = DeviceFilter(onlyDown: true) }
                               selectedTab = tab
                           },
-                          onSettingsTapped: { isShowingSettings = true },
-                          onSitesUpdated: { sites in
-                              criticalSites = sites.filter { $0.criticalAlertCount > 0 }
-                              alertsViewModel.siteSummaryUpdated()
-                          })
+                          onSettingsTapped: { isShowingSettings = true })
                 .networkDestinations(apiClient: apiClient)
         }
     }
@@ -90,24 +85,19 @@ struct RootView: View {
     @ViewBuilder
     private var devicesTab: some View {
         if sizeClass == .regular {
-            GeometryReader { geo in
-                if LayoutHelper.isThreeColumn(width: geo.size.width) {
-                    ThreeColumnDevicesView(apiClient: apiClient)
-                } else {
-                    SplitTabView {
-                        DevicesView(client: apiClient, filter: $deviceFilter, onSelect: { selectedDevice = $0 })
-                    } content: {
-                        if let selectedDevice {
-                            // The id gives each selection its own view model.
-                            NavigationStack {
-                                deviceDetail(selectedDevice)
-                                    .networkDestinations(apiClient: apiClient)
-                            }
-                            .id(selectedDevice.id)
-                        } else {
-                            Text("Select a device").foregroundStyle(.secondary)
-                        }
+            SplitTabView {
+                DevicesView(client: apiClient, filter: $deviceFilter, selected: selectedDevice,
+                            onSelect: { selectedDevice = $0 })
+            } content: {
+                if let selectedDevice {
+                    // The id gives each selection its own view model.
+                    NavigationStack {
+                        deviceDetail(selectedDevice)
+                            .networkDestinations(apiClient: apiClient)
                     }
+                    .id(selectedDevice.id)
+                } else {
+                    placeholder("Choose a device", "wifi", "Its details will show here.")
                 }
             }
         } else {
@@ -132,9 +122,7 @@ struct RootView: View {
     private var clientsTab: some View {
         if sizeClass == .regular {
             SplitTabView {
-                ClientsView(apiClient: apiClient, onClientSelected: { client in
-                    selectedClient = client
-                })
+                ClientsView(apiClient: apiClient, selected: selectedClient, onClientSelected: { selectedClient = $0 })
             } content: {
                 if let selectedClient {
                     NavigationStack {
@@ -143,7 +131,7 @@ struct RootView: View {
                     }
                     .id(selectedClient.id)
                 } else {
-                    Text("Select a client").foregroundStyle(.secondary)
+                    placeholder("Choose a client", "person.2", "Pick a site first, then a client.")
                 }
             }
         } else {
@@ -152,6 +140,12 @@ struct RootView: View {
                     .networkDestinations(apiClient: apiClient)
             }
         }
+    }
+
+    private func placeholder(_ title: String, _ image: String, _ hint: String) -> some View {
+        ContentUnavailableView(title, systemImage: image, description: Text(hint))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.appBackground)
     }
 
     private func colorScheme(for raw: String) -> ColorScheme? {
@@ -194,6 +188,7 @@ struct PreviewRootView: View {
                                deviceCount: 28, clientCount: 310, alertCount: 0),
                     apiClient: mock
                 )
+                .networkDestinations(apiClient: mock)
             }
         } else if Self.args.contains("-PreviewAPDetail") {
             NavigationStack {
@@ -204,6 +199,7 @@ struct PreviewRootView: View {
                                     uptime: 864000, site: "HQ Campus", clientCount: 24),
                     apiClient: mock
                 )
+                .networkDestinations(apiClient: mock)
             }
         } else if Self.args.contains("-PreviewSwitchDetail") {
             NavigationStack {
@@ -215,6 +211,7 @@ struct PreviewRootView: View {
                                       site: "HQ Campus", stackId: nil),
                     apiClient: mock
                 )
+                .networkDestinations(apiClient: mock)
             }
         } else if Self.args.contains("-PreviewAlerts") {
             AlertsView(viewModel: alertsVM)
@@ -227,7 +224,7 @@ struct PreviewRootView: View {
                 }
                 .tabItem { Label("Overview", systemImage: "square.grid.2x2") }
 
-                NavigationStack { DevicesView(client: mock) }
+                NavigationStack { DevicesView(client: mock).networkDestinations(apiClient: mock) }
                     .tabItem { Label("Devices", systemImage: "wifi") }
 
                 AlertsView(viewModel: alertsVM)

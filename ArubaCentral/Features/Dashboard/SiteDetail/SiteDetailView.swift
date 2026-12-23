@@ -102,7 +102,7 @@ struct SiteDetailView: View {
             StatText(value: viewModel.downCount.map(String.init) ?? "\u{2013}", label: "Down", isBad: (viewModel.downCount ?? 0) > 0)
             StatText(value: viewModel.upCount.map(String.init) ?? "\u{2013}", label: "Up")
             StatText(value: site.clientCount.formatted(), label: "Clients")
-            StatText(value: "\(site.alertCount)", label: "Alerts", isBad: site.criticalAlertCount > 0)
+            StatText(value: "\(site.alertCount)", label: "Alerts")
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 15)
@@ -164,9 +164,9 @@ struct SiteDetailView: View {
                         .buttonStyle(.plain)
                     }
                     if down.count > Self.downLimit {
-                        NavigationLink("Show all \(down.count)") {
+                        PageLink(id: "site-\(site.id)-down") {
                             SiteDevicesView(title: "Down now", viewModel: viewModel) { $0.down }
-                        }
+                        } label: { Text("Show all \(down.count)") }
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 6)
                         .frame(minHeight: 44)
@@ -182,19 +182,19 @@ struct SiteDetailView: View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Everything here").font(.headline).padding(.horizontal, 6)
             VStack(spacing: 0) {
-                NavigationLink { SiteDevicesView(title: "Access Points", viewModel: viewModel) { $0.accessPoints } } label: {
+                PageLink(id: "site-\(site.id)-aps") { SiteDevicesView(title: "Access Points", viewModel: viewModel) { $0.accessPoints } } label: {
                     summaryRow("Access Points", "wifi", upText(viewModel.accessPoints))
                 }
                 Divider().padding(.leading, 60)
-                NavigationLink { SiteDevicesView(title: "Switches", viewModel: viewModel) { $0.switches } } label: {
+                PageLink(id: "site-\(site.id)-switches") { SiteDevicesView(title: "Switches", viewModel: viewModel) { $0.switches } } label: {
                     summaryRow("Switches", "xserve", upText(viewModel.switches))
                 }
                 Divider().padding(.leading, 60)
-                NavigationLink { ClientsView(apiClient: apiClient, fixedSite: site.name) } label: {
+                PageLink(id: "site-\(site.id)-clients") { ClientsView(apiClient: apiClient, fixedSite: site.name) } label: {
                     summaryRow("Clients", "person.2", "\(site.clientCount.formatted()) connected")
                 }
                 Divider().padding(.leading, 60)
-                NavigationLink { SiteAlertsView(site: site, apiClient: apiClient) } label: {
+                PageLink(id: "site-\(site.id)-alerts") { SiteAlertsView(site: site, apiClient: apiClient) } label: {
                     summaryRow("Alerts", "bell", site.alertCount == 0 ? "None open" : "\(site.alertCount) open")
                 }
             }
@@ -268,7 +268,6 @@ struct SiteDevicesView: View {
     NavigationStack {
         SiteDetailView(
             site: Site(id: "s1", name: "HQ Campus", healthPct: 46, deviceCount: 28, clientCount: 310, alertCount: 3,
-                       criticalAlertCount: 1,
                        address: SiteAddress(address: "55 Music Concourse Dr", city: "San Francisco", state: "CA",
                                             zipCode: "94118", country: "US"),
                        reasons: [SiteHealthReason(level: .critical, code: "CLIENT_HEALTH_POOR", count: 62)]),

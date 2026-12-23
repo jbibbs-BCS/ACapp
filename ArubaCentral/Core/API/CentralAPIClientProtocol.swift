@@ -25,6 +25,8 @@ protocol CentralAPIClientProtocol: AnyObject {
 
     // Alerts
     func fetchAlerts(limit: Int, next: String?, siteId: String?) async throws -> PaginatedResponse<CentralAlert>
+    /// Open critical alerts across the network, by the same severities the alert list shows.
+    func fetchCriticalAlertCount() async throws -> Int
     /// What Central answers to several ways of asking for the same alerts, as text to share.
     func alertReport(siteId: String) async -> String
     func clearAlert(key: String, reason: AlertClearReason) async throws

@@ -4,21 +4,19 @@ struct DashboardView: View {
     @StateObject private var viewModel: DashboardViewModel
     @ObservedObject private var locator = SiteLocator.shared
     @State private var showsHealthySites = false
+    @State private var width: CGFloat = 0
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let onSelectTab: (AppTab) -> Void
     let onSettingsTapped: () -> Void
-    /// Called with every site each time Central's site summary is read.
-    let onSitesUpdated: ([Site]) -> Void
     /// Changes when settings close, so new credentials take effect right away.
     private let reloadToken: Int
 
     init(client: CentralAPIClientProtocol,
          reloadToken: Int = 0,
          onSelectTab: @escaping (AppTab) -> Void = { _ in },
-         onSettingsTapped: @escaping () -> Void = {},
-         onSitesUpdated: @escaping ([Site]) -> Void = { _ in }) {
+         onSettingsTapped: @escaping () -> Void = {}) {
         self.onSelectTab = onSelectTab
         self.onSettingsTapped = onSettingsTapped
-        self.onSitesUpdated = onSitesUpdated
         self.reloadToken = reloadToken
         _viewModel = StateObject(wrappedValue: DashboardViewModel(apiClient: client))
     }
@@ -37,6 +35,7 @@ struct DashboardView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.appBackground)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .navigationTitle("Overview")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -49,7 +48,6 @@ struct DashboardView: View {
             }
         }
         .task(id: reloadToken) { await viewModel.load() }
-        .onChange(of: viewModel.updatedAt) { onSitesUpdated(viewModel.sitesState.value ?? []) }
     }
 
     private var credentialsPrompt: some View {
@@ -71,38 +69,65 @@ struct DashboardView: View {
                                    description: Text("No sites were found in your Central account."))
         } else {
             let summary = viewModel.summary
-            let located = summary.entries.compactMap { entry in
-                locator.coordinate(for: entry.site).map { LocatedSite(entry: entry, coordinate: $0) }
-            }
-            ScrollView {
-                VStack(spacing: 0) {
-                    if !located.isEmpty {
-                        mapHeader(located, missingCount: summary.entries.count - located.count)
-                    }
-                    VStack(spacing: 24) {
-                        summaryCard(summary)
-                        attentionSection(summary)
-                        healthySection(summary)
-                    }
-                    .frame(maxWidth: 700)
-                    .padding(.horizontal, 16)
-                    .padding(.top, located.isEmpty ? 12 : -Self.mapOverlap)
-                    .padding(.bottom, 24)
+            let located = summary.located(by: locator)
+            Group {
+                if isWide, !located.isEmpty {
+                    wideLayout(summary, located)
+                } else {
+                    tallLayout(summary, located)
                 }
-                .frame(maxWidth: .infinity)
             }
-            .ignoresSafeArea(edges: located.isEmpty ? [] : .top)
-            .refreshable { await viewModel.refresh() }
             .animation(.easeInOut(duration: 0.35), value: located.isEmpty)
             .task(id: sites.map(\.address)) { await locator.locate(sites) }
         }
+    }
+
+    /// Room for the list and a map side by side: an iPad in landscape.
+    private var isWide: Bool { sizeClass == .regular && width >= 1_000 }
+
+    private func wideLayout(_ summary: NetworkSummary, _ located: [LocatedSite]) -> some View {
+        HStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 24) {
+                    summaryCard(summary)
+                    attentionSection(summary)
+                    healthySection(summary)
+                }
+                .padding(16)
+            }
+            .refreshable { await viewModel.refresh() }
+            .frame(width: 420)
+            SiteMapPane(sites: located, missingCount: summary.entries.count - located.count)
+        }
+    }
+
+    private func tallLayout(_ summary: NetworkSummary, _ located: [LocatedSite]) -> some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                if !located.isEmpty {
+                    mapHeader(located)
+                }
+                VStack(spacing: 24) {
+                    summaryCard(summary)
+                    attentionSection(summary)
+                    healthySection(summary)
+                }
+                .frame(maxWidth: 700)
+                .padding(.horizontal, 16)
+                .padding(.top, located.isEmpty ? 12 : -Self.mapOverlap)
+                .padding(.bottom, 24)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .ignoresSafeArea(edges: located.isEmpty ? [] : .top)
+        .refreshable { await viewModel.refresh() }
     }
 
     // MARK: - Map
 
     private static let mapOverlap: CGFloat = 76
 
-    private func mapHeader(_ located: [LocatedSite], missingCount: Int) -> some View {
+    private func mapHeader(_ located: [LocatedSite]) -> some View {
         SiteMap(sites: located, isInteractive: false)
             .accessibilityHidden(true)      // the link over it describes the map
             .safeAreaPadding(.top, 90)
@@ -116,8 +141,8 @@ struct DashboardView: View {
                     .allowsHitTesting(false)
             }
             .overlay {
-                NavigationLink {
-                    SiteMapView(sites: located, missingCount: missingCount)
+                PageLink(id: "site-map") {
+                    OverviewMapPage(viewModel: viewModel)
                 } label: {
                     Color.clear.contentShape(Rectangle())
                 }
@@ -142,7 +167,8 @@ struct DashboardView: View {
             }
             Divider()
             HStack(spacing: 12) {
-                statButton("\(summary.criticalAlerts)", "Critical alerts", isBad: summary.criticalAlerts > 0, tab: .alerts)
+                statButton(summary.criticalAlerts.map(String.init) ?? "\u{2013}", "Critical alerts",
+                           isBad: (summary.criticalAlerts ?? 0) > 0, tab: .alerts)
                 statButton(summary.down.map(String.init) ?? "\u{2013}", "Devices down",
                            isBad: (summary.down ?? 0) > 0, tab: .devices)
                 statButton(summary.clients.formatted(), "Clients", isBad: false, tab: .clients)
@@ -231,6 +257,28 @@ struct DashboardView: View {
     }
 }
 
+/// The full map, reading the Overview's own model so its numbers stay current.
+private struct OverviewMapPage: View {
+    @ObservedObject var viewModel: DashboardViewModel
+    @ObservedObject private var locator = SiteLocator.shared
+
+    init(viewModel: DashboardViewModel) { self.viewModel = viewModel }
+
+    var body: some View {
+        let summary = viewModel.summary
+        let located = summary.located(by: locator)
+        SiteMapView(sites: located, missingCount: summary.entries.count - located.count)
+    }
+}
+
+private extension NetworkSummary {
+    func located(by locator: SiteLocator) -> [LocatedSite] {
+        entries.compactMap { entry in
+            locator.coordinate(for: entry.site).map { LocatedSite(entry: entry, coordinate: $0) }
+        }
+    }
+}
+
 /// Site rows divided by hairlines, for use inside a card.
 private struct SiteRows: View {
     let entries: [NetworkSummary.Entry]
@@ -284,5 +332,6 @@ private extension HealthLevel {
 #Preview {
     NavigationStack {
         DashboardView(client: PreviewMockClient())
+            .networkDestinations(apiClient: PreviewMockClient())
     }
 }

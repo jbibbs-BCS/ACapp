@@ -15,7 +15,7 @@ struct SiteAddress: Codable, Equatable, Hashable {
         return [address, city, state, zipCode, country].compactMap(Self.clean).joined(separator: ", ")
     }
 
-    private static func clean(_ text: String?) -> String? {
+    private nonisolated static func clean(_ text: String?) -> String? {
         guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         return text
     }

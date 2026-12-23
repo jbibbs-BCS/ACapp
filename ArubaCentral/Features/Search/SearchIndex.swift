@@ -103,7 +103,7 @@ struct SearchIndex {
               macs: macs.compactMap { $0 }.map(ClientSearchMatcher.normalizedMAC).filter { !$0.isEmpty })
     }
 
-    private static func folded(_ text: String) -> String {
+    private nonisolated static func folded(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
     }
 }

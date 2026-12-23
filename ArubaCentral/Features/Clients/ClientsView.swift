@@ -5,16 +5,20 @@ struct ClientsView: View {
     @StateObject private var viewModel: ClientsViewModel
     @State private var showingSitePicker = false
     private let onClientSelected: ((CentralClient) -> Void)?
+    /// Highlighted in split layouts, where its page is beside the list.
+    private let selected: CentralClient?
     /// Set when opened from a site page, which has already chosen the site.
     private let fixedSite: String?
 
     init(apiClient: CentralAPIClientProtocol,
          fixedSite: String? = nil,
+         selected: CentralClient? = nil,
          onClientSelected: ((CentralClient) -> Void)? = nil) {
         self.apiClient = apiClient
         _viewModel = StateObject(wrappedValue: ClientsViewModel(apiClient: apiClient))
         self.onClientSelected = onClientSelected
         self.fixedSite = fixedSite
+        self.selected = selected
     }
 
     var body: some View {
@@ -98,7 +102,6 @@ struct ClientsView: View {
                     clientNavigationRow(client)
                 }
             }
-            .listRowBackground(Color.cardBackground)
         }
     }
 
@@ -110,7 +113,6 @@ struct ClientsView: View {
                     clientNavigationRow(client)
                 }
             }
-            .listRowBackground(Color.cardBackground)
         }
     }
 
@@ -130,13 +132,15 @@ struct ClientsView: View {
     private func clientNavigationRow(_ client: CentralClient) -> some View {
         if let onClientSelected {
             Button { onClientSelected(client) } label: {
-                ClientRowView(client: client)
+                ClientRowView(client: client).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .selectableRow(isSelected: client.id == selected?.id)
         } else {
             NavigationLink(value: client) {
                 ClientRowView(client: client)
             }
+            .listRowBackground(Color.cardBackground)
         }
     }
 }
@@ -148,32 +152,25 @@ struct ClientRowView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: client.connectionType == .wireless ? "wifi" : "cable.connector")
-                .foregroundStyle(.secondary)
-                .frame(width: 24)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(client.name ?? client.macAddress)
-                    .font(.headline)
-
-                HStack(spacing: 12) {
-                    if let ip = client.ipAddress {
-                        Text(ip).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text(client.macAddress).font(.caption).foregroundStyle(.secondary)
-                }
-
-                if client.connectionType == .wireless, let ssid = client.ssid {
-                    Text(ssid).font(.caption2).foregroundStyle(.secondary)
-                } else if client.connectionType == .wired, let port = client.port {
-                    Text("Port \(port)").font(.caption2).foregroundStyle(.secondary)
+            IconTile(systemImage: client.symbol, color: .brandAccent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(client.name ?? client.macAddress).font(.body.weight(.semibold))
+                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+                if client.name != nil {
+                    Text(client.macAddress).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                 }
             }
+            Spacer(minLength: 0)
         }
         .padding(.vertical, 3)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel)
+    }
+
+    private var detail: String {
+        let place = client.connectionType == .wireless
+            ? client.ssid : client.port.map { "Port \(SwitchInterface.plainPort($0))" }
+        return [client.ipAddress, place].compactMap { $0 }.joined(separator: ", ")
     }
 
     private var accessibilityLabel: String {

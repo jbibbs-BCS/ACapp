@@ -85,7 +85,7 @@ enum ClientFacts {
     }
 
     /// "5GHZ" as Central sends it, "5 GHz" as people write it.
-    static func band(_ text: String) -> String {
+    nonisolated static func band(_ text: String) -> String {
         let number = text.prefix { $0.isNumber || $0 == "." }
         return number.isEmpty ? text : "\(number) GHz"
     }
@@ -96,7 +96,7 @@ enum ClientFacts {
         return [id, name].compactMap { $0 }.joined(separator: ", ")
     }
 
-    private static func rate(_ megabits: Double) -> String { "\(megabits.formatted(.number.precision(.fractionLength(0)))) Mbps" }
+    private nonisolated static func rate(_ megabits: Double) -> String { "\(megabits.formatted(.number.precision(.fractionLength(0)))) Mbps" }
 
     private static func fact(_ label: String, _ value: String?, copy: Bool = false) -> Fact? {
         value.flatMap(ClientDetails.meaningful).map { Fact(label: label, value: $0, isCopyable: copy) }

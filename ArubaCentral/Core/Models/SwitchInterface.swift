@@ -18,7 +18,7 @@ struct SwitchInterface: Codable, Identifiable, Equatable {
     /// A colon after a slash belongs to the port itself (breakout ports, "1/1/49:1").
     var portId: String { Self.plainPort(interfaceId) }
 
-    static func plainPort(_ text: String) -> String {
+    nonisolated static func plainPort(_ text: String) -> String {
         guard let colon = text.firstIndex(of: ":"), !text[..<colon].contains("/") else { return text }
         let port = text[text.index(after: colon)...]
         return port.isEmpty ? text : String(port)
