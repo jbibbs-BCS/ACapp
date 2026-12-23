@@ -3,10 +3,9 @@ import SwiftUI
 /// The way from a device to its site.
 struct SiteLinkCard: View {
     let site: Site
-    let apiClient: CentralAPIClientProtocol
 
     var body: some View {
-        NavigationLink { SiteDetailView(site: site, apiClient: apiClient) } label: {
+        NavigationLink(value: site) {
             CardRow {
                 HStack(spacing: 12) {
                     IconTile(systemImage: "building.2", color: .healthColor(for: site.healthLevel))

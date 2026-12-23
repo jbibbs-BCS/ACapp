@@ -25,7 +25,7 @@ struct SwitchDetailView: View {
         Group {
             switch tab {
             case .overview:
-                SwitchOverviewTab(sw: sw, vitals: viewModel.vitals, site: viewModel.site, apiClient: apiClient)
+                SwitchOverviewTab(sw: sw, vitals: viewModel.vitals, site: viewModel.site)
             case .ports:
                 LoadStateView(state: viewModel.portsState, content: { ports in
                     SwitchPortsView(ports: ports, bounceTarget: PortBounceTarget(sw, vitals: viewModel.vitals),
@@ -59,14 +59,13 @@ private struct SwitchOverviewTab: View {
     let sw: CentralSwitch
     let vitals: SwitchVitals?
     let site: Site?
-    let apiClient: CentralAPIClientProtocol
 
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
                 statusCard
                 FactCard(title: "Details", facts: facts)
-                if let site { SiteLinkCard(site: site, apiClient: apiClient) }
+                if let site { SiteLinkCard(site: site) }
             }
             .frame(maxWidth: 700)
             .padding(16)
@@ -290,5 +289,6 @@ private struct SwitchVLANsView: View {
                               stackId: nil),
             apiClient: PreviewMockClient(), highlightedPort: "1/1/14"
         )
+        .networkDestinations(apiClient: PreviewMockClient())
     }
 }

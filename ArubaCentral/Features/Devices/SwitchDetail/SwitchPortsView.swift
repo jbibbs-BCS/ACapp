@@ -262,7 +262,7 @@ private struct PortPanel: View {
         }
         .font(.subheadline)
         if NeighbourDestinationResolver.isActionable(neighbour: neighbour, role: port.neighbourRole) {
-            NavigationLink {
+            PageLink(id: "neighbour-\(neighbour)") {
                 NeighbourResolutionView(neighbour: neighbour, role: port.neighbourRole, apiClient: apiClient)
             } label: {
                 HStack(spacing: 8) {

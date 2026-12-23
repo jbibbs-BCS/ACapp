@@ -188,6 +188,7 @@ struct PreviewRootView: View {
                                deviceCount: 28, clientCount: 310, alertCount: 0),
                     apiClient: mock
                 )
+                .networkDestinations(apiClient: mock)
             }
         } else if Self.args.contains("-PreviewAPDetail") {
             NavigationStack {
@@ -198,6 +199,7 @@ struct PreviewRootView: View {
                                     uptime: 864000, site: "HQ Campus", clientCount: 24),
                     apiClient: mock
                 )
+                .networkDestinations(apiClient: mock)
             }
         } else if Self.args.contains("-PreviewSwitchDetail") {
             NavigationStack {
@@ -209,6 +211,7 @@ struct PreviewRootView: View {
                                       site: "HQ Campus", stackId: nil),
                     apiClient: mock
                 )
+                .networkDestinations(apiClient: mock)
             }
         } else if Self.args.contains("-PreviewAlerts") {
             AlertsView(viewModel: alertsVM)
@@ -221,7 +224,7 @@ struct PreviewRootView: View {
                 }
                 .tabItem { Label("Overview", systemImage: "square.grid.2x2") }
 
-                NavigationStack { DevicesView(client: mock) }
+                NavigationStack { DevicesView(client: mock).networkDestinations(apiClient: mock) }
                     .tabItem { Label("Devices", systemImage: "wifi") }
 
                 AlertsView(viewModel: alertsVM)

@@ -69,9 +69,7 @@ struct DashboardView: View {
                                    description: Text("No sites were found in your Central account."))
         } else {
             let summary = viewModel.summary
-            let located = summary.entries.compactMap { entry in
-                locator.coordinate(for: entry.site).map { LocatedSite(entry: entry, coordinate: $0) }
-            }
+            let located = summary.located(by: locator)
             Group {
                 if isWide, !located.isEmpty {
                     wideLayout(summary, located)
@@ -107,7 +105,7 @@ struct DashboardView: View {
         ScrollView {
             VStack(spacing: 0) {
                 if !located.isEmpty {
-                    mapHeader(located, missingCount: summary.entries.count - located.count)
+                    mapHeader(located)
                 }
                 VStack(spacing: 24) {
                     summaryCard(summary)
@@ -129,7 +127,7 @@ struct DashboardView: View {
 
     private static let mapOverlap: CGFloat = 76
 
-    private func mapHeader(_ located: [LocatedSite], missingCount: Int) -> some View {
+    private func mapHeader(_ located: [LocatedSite]) -> some View {
         SiteMap(sites: located, isInteractive: false)
             .accessibilityHidden(true)      // the link over it describes the map
             .safeAreaPadding(.top, 90)
@@ -143,8 +141,8 @@ struct DashboardView: View {
                     .allowsHitTesting(false)
             }
             .overlay {
-                NavigationLink {
-                    SiteMapView(sites: located, missingCount: missingCount)
+                PageLink(id: "site-map") {
+                    OverviewMapPage(viewModel: viewModel)
                 } label: {
                     Color.clear.contentShape(Rectangle())
                 }
@@ -259,6 +257,28 @@ struct DashboardView: View {
     }
 }
 
+/// The full map, reading the Overview's own model so its numbers stay current.
+private struct OverviewMapPage: View {
+    @ObservedObject var viewModel: DashboardViewModel
+    @ObservedObject private var locator = SiteLocator.shared
+
+    init(viewModel: DashboardViewModel) { self.viewModel = viewModel }
+
+    var body: some View {
+        let summary = viewModel.summary
+        let located = summary.located(by: locator)
+        SiteMapView(sites: located, missingCount: summary.entries.count - located.count)
+    }
+}
+
+private extension NetworkSummary {
+    func located(by locator: SiteLocator) -> [LocatedSite] {
+        entries.compactMap { entry in
+            locator.coordinate(for: entry.site).map { LocatedSite(entry: entry, coordinate: $0) }
+        }
+    }
+}
+
 /// Site rows divided by hairlines, for use inside a card.
 private struct SiteRows: View {
     let entries: [NetworkSummary.Entry]
@@ -312,5 +332,6 @@ private extension HealthLevel {
 #Preview {
     NavigationStack {
         DashboardView(client: PreviewMockClient())
+            .networkDestinations(apiClient: PreviewMockClient())
     }
 }

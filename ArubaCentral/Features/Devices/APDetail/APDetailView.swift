@@ -8,11 +8,9 @@ struct APDetailView: View {
 
     @StateObject private var viewModel: APDetailViewModel
     @State private var tab = Tab.overview
-    private let apiClient: CentralAPIClientProtocol
 
     init(ap: AccessPoint, apiClient: CentralAPIClientProtocol) {
         _viewModel = StateObject(wrappedValue: APDetailViewModel(ap: ap, apiClient: apiClient))
-        self.apiClient = apiClient
     }
 
     var body: some View {
@@ -21,7 +19,7 @@ struct APDetailView: View {
             case .overview:
                 LoadStateView(state: viewModel.detailState, content: { ap in
                     APOverviewTab(ap: ap, clientCount: ap.clientCount ?? viewModel.ap.clientCount,
-                                  site: viewModel.site, apiClient: apiClient)
+                                  site: viewModel.site)
                 }, retry: { Task { await viewModel.load() } })
             case .radios:
                 LoadStateView(state: viewModel.radiosState, content: { radios in
@@ -29,7 +27,7 @@ struct APDetailView: View {
                 }, retry: { Task { await viewModel.load() } })
             case .clients:
                 LoadStateView(state: viewModel.clientsState, content: { clients in
-                    APClientsTab(clients: clients, reportedCount: viewModel.ap.clientCount ?? 0, apiClient: apiClient)
+                    APClientsTab(clients: clients, reportedCount: viewModel.ap.clientCount ?? 0)
                 }, retry: { Task { await viewModel.load() } })
             }
         }
@@ -95,7 +93,6 @@ private struct APOverviewTab: View {
     let ap: AccessPoint
     let clientCount: Int?
     let site: Site?
-    let apiClient: CentralAPIClientProtocol
 
     var body: some View {
         ScrollView {
@@ -105,7 +102,7 @@ private struct APOverviewTab: View {
                     CardSection(title: "Networks", items: ap.enabledWLANs, id: \.id) { wlan in networkRow(wlan) }
                 }
                 FactCard(title: "Details", facts: facts)
-                if let site { SiteLinkCard(site: site, apiClient: apiClient) }
+                if let site { SiteLinkCard(site: site) }
             }
             .frame(maxWidth: 700)
             .padding(16)
@@ -229,12 +226,11 @@ private struct APClientsTab: View {
     let clients: [CentralClient]
     /// Clients Central counts on this access point, whether or not it lists them.
     let reportedCount: Int
-    let apiClient: CentralAPIClientProtocol
 
     var body: some View {
         List {
             ForEach(clients) { client in
-                NavigationLink { ClientDetailView(client: client, apiClient: apiClient) } label: {
+                NavigationLink(value: client) {
                     ClientRowView(client: client)
                 }
                 .listRowBackground(Color.cardBackground)
@@ -262,5 +258,6 @@ private struct APClientsTab: View {
                                      ipAddress: "10.0.1.10", macAddress: "AA:BB:CC:DD:EE:01", firmware: "10.4.1.0",
                                      uptime: 864_000, site: "HQ Campus", clientCount: 24),
                      apiClient: PreviewMockClient())
+            .networkDestinations(apiClient: PreviewMockClient())
     }
 }
