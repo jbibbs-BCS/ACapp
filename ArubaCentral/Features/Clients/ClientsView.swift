@@ -5,12 +5,16 @@ struct ClientsView: View {
     @StateObject private var viewModel: ClientsViewModel
     @State private var showingSitePicker = false
     private let onClientSelected: ((CentralClient) -> Void)?
+    /// Set when opened from a site page, which has already chosen the site.
+    private let fixedSite: String?
 
     init(apiClient: CentralAPIClientProtocol,
+         fixedSite: String? = nil,
          onClientSelected: ((CentralClient) -> Void)? = nil) {
         self.apiClient = apiClient
         _viewModel = StateObject(wrappedValue: ClientsViewModel(apiClient: apiClient))
         self.onClientSelected = onClientSelected
+        self.fixedSite = fixedSite
     }
 
     var body: some View {
@@ -42,17 +46,23 @@ struct ClientsView: View {
         .background(Color.appBackground)
         .navigationTitle("Clients")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { sitePickerToolbar }
+        .toolbar { if fixedSite == nil { sitePickerToolbar } }
         .sheet(isPresented: $showingSitePicker) {
-            SitePickerSheet(sites: viewModel.sites) { site in
+            SitePicker(options: viewModel.sites.map { SiteOption(name: $0) }, selected: viewModel.selectedSite,
+                       allLabel: "No site") { site in
                 Task { await viewModel.selectSite(site) }
-                showingSitePicker = false
             }
         }
         .refreshable {
             await viewModel.refresh()
         }
-        .task { await viewModel.loadSites() }
+        .task {
+            if let fixedSite {
+                if viewModel.selectedSite == nil { await viewModel.selectSite(fixedSite) }
+            } else {
+                await viewModel.loadSites()
+            }
+        }
     }
 
     // MARK: - Sub-views
@@ -110,7 +120,7 @@ struct ClientsView: View {
             Button {
                 showingSitePicker = true
             } label: {
-                Label(viewModel.selectedSite ?? "All Sites", systemImage: "building.2")
+                Label(viewModel.selectedSite ?? "Choose Site", systemImage: "building.2")
                     .labelStyle(.titleAndIcon)
             }
         }
@@ -171,34 +181,5 @@ struct ClientRowView: View {
         let conn = client.connectionType == .wireless ? "wireless" : "wired"
         let ip   = client.ipAddress ?? "unknown IP"
         return "\(name), \(conn), \(ip)"
-    }
-}
-
-// MARK: - SitePickerSheet
-
-private struct SitePickerSheet: View {
-    let sites: [String]
-    let onSelect: (String?) -> Void
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Button("All Sites") { onSelect(nil) }
-                    .foregroundStyle(.primary)
-                if sites.isEmpty {
-                    Text("Loading sites…")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(sites, id: \.self) { site in
-                        Button(site) { onSelect(site) }
-                            .foregroundStyle(.primary)
-                    }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle("Select Site")
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .presentationDetents([.medium, .large])
     }
 }

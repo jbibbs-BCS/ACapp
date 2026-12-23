@@ -43,6 +43,7 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var blinkCallCount             = 0
     var clearAlertCallCount        = 0
     var lastClearedAlertKey: String? = nil
+    var lastAlertSiteId: String? = nil
     var bounceCalls: [String] = []
     var bounceResult: Result<PortBounceOutcome, APIError> = .success(.bounced)
     var lastClearReason: AlertClearReason? = nil
@@ -126,7 +127,8 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
         return try clientDetailResult.get()
     }
 
-    func fetchAlerts(limit: Int, next: String?) async throws -> PaginatedResponse<CentralAlert> {
+    func fetchAlerts(limit: Int, next: String?, siteId: String?) async throws -> PaginatedResponse<CentralAlert> {
+        lastAlertSiteId = siteId
         fetchAlertsCallCount += 1
         return try alertsResult.get()
     }

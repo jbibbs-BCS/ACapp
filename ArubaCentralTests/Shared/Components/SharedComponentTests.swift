@@ -135,11 +135,4 @@ final class SharedComponentTests: XCTestCase {
     func testBrandedTabPickerSingleTab() {
         let _ = BrandedTabPicker(tabs: ["Overview"], selection: .constant(0))
     }
-
-    // MARK: - SiteHealthHeaderView
-
-    func testSiteHealthHeaderViewInits() {
-        let site = Site(id: "s1", name: "HQ", healthPct: 90, deviceCount: 10, clientCount: 50)
-        let _ = SiteHealthHeaderView(site: site)
-    }
 }

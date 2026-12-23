@@ -47,6 +47,27 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(site.address?.searchText, "10 Main St, Bartlett, TN, 38134, US")
     }
 
+    func testSiteReasonsKeepProblemsAndReadPlainly() throws {
+        let json = """
+        {
+            "id": "1", "siteName": "HQ", "health": {"groups": []},
+            "devices": {"count": 1}, "clients": {"count": 1}, "alerts": {"totalCount": 0},
+            "reasons": [
+                {"health":"Poor","reason":"CLIENT_HEALTH_POOR","data":{"count":62}},
+                {"health":"Fair","reason":"DEVICE_HEALTH_FAIR","data":{"count":1}},
+                {"health":"Poor","reason":"WAN_LINK_LOSS","data":{}},
+                {"health":"Good","reason":"CLIENT_HEALTH_GOOD","data":{"count":900}},
+                {"health":"Poor","reason":"DEVICE_HEALTH_POOR","data":{"count":0}}
+            ]
+        }
+        """.data(using: .utf8)!
+        let site = try decoder.decode(Site.self, from: json)
+        XCTAssertEqual(site.reasons.map(\.title), [
+            "62 clients with poor connections", "1 device in fair health", "Wan link loss",
+        ])
+        XCTAssertEqual(site.reasons.map(\.level), [.critical, .warning, .critical])
+    }
+
     func testSiteUpDeviceCountSumsGoodAndFairDeviceCounts() throws {
         // devices.health group values are device COUNTS (not %): Good 62 + Fair 1 = 63.
         let json = """

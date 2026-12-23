@@ -30,6 +30,14 @@ final class AlertsViewModelTests: XCTestCase {
         guard case .error = sut.alertsState else { return XCTFail("Expected error") }
     }
 
+    func testSiteListAsksForItsSite() async {
+        let siteAlerts = AlertsViewModel(apiClient: mockClient, siteId: "s1")
+        await siteAlerts.load()
+        XCTAssertEqual(mockClient.lastAlertSiteId, "s1")
+        await sut.load()
+        XCTAssertNil(mockClient.lastAlertSiteId)
+    }
+
     // MARK: - unacknowledgedCount
 
     func testUnacknowledgedCountExcludesCleared() async {

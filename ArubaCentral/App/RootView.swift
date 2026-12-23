@@ -17,6 +17,7 @@ struct RootView: View {
     @State private var settingsClosedCount = 0
     @State private var selectedClient: CentralClient?
     @State private var selectedDevice: SearchResult?
+    @State private var deviceFilter = DeviceFilter()
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -58,7 +59,11 @@ struct RootView: View {
         NavigationStack {
             DashboardView(client: apiClient,
                           reloadToken: settingsClosedCount,
-                          onSelectTab: { selectedTab = $0 },
+                          onSelectTab: { tab in
+                              // "Devices down" should lead to those devices.
+                              if tab == .devices { deviceFilter = DeviceFilter(onlyDown: true) }
+                              selectedTab = tab
+                          },
                           onSettingsTapped: { isShowingSettings = true })
                 .networkDestinations(apiClient: apiClient)
         }
@@ -85,7 +90,7 @@ struct RootView: View {
                     ThreeColumnDevicesView(apiClient: apiClient)
                 } else {
                     SplitTabView {
-                        DevicesView(client: apiClient, onSelect: { selectedDevice = $0 })
+                        DevicesView(client: apiClient, filter: $deviceFilter, onSelect: { selectedDevice = $0 })
                     } content: {
                         if let selectedDevice {
                             // The id gives each selection its own view model.
@@ -102,7 +107,7 @@ struct RootView: View {
             }
         } else {
             NavigationStack {
-                DevicesView(client: apiClient)
+                DevicesView(client: apiClient, filter: $deviceFilter)
                     .networkDestinations(apiClient: apiClient)
             }
         }

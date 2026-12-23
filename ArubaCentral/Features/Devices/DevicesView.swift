@@ -1,15 +1,17 @@
 import SwiftUI
 
 struct DevicesView: View {
-    private let apiClient: CentralAPIClientProtocol
     @StateObject private var viewModel: DevicesViewModel
+    @Binding private var filter: DeviceFilter
+    @State private var isChoosingSite = false
     /// Set in split layouts, where a selection fills the detail column instead of pushing.
     private let onSelect: ((SearchResult) -> Void)?
 
     init(client: CentralAPIClientProtocol,
+         filter: Binding<DeviceFilter> = .constant(DeviceFilter()),
          onSelect: ((SearchResult) -> Void)? = nil) {
-        self.apiClient = client
         _viewModel = StateObject(wrappedValue: DevicesViewModel(apiClient: client))
+        _filter = filter
         self.onSelect = onSelect
     }
 
@@ -19,80 +21,82 @@ struct DevicesView: View {
             content: { items in deviceList(items) },
             retry: { Task { await viewModel.load() } }
         )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.appBackground)
         .navigationTitle("Devices")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Picker("Type", selection: $viewModel.filterType) {
-                    ForEach(DeviceFilterType.allCases) { type in
-                        Text(type.rawValue).tag(type)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 200)
-            }
+        .sheet(isPresented: $isChoosingSite) {
+            SitePicker(options: viewModel.siteOptions(type: filter.type), selected: filter.site) { filter.site = $0 }
         }
         .task { await viewModel.load() }
-        .refreshable { await viewModel.refresh() }
     }
 
-    @ViewBuilder
     private func deviceList(_ items: [DeviceItem]) -> some View {
-        if items.isEmpty {
-            ContentUnavailableView("No devices", systemImage: "wifi.slash",
-                                   description: Text("Central has no devices of this type."))
-        } else {
-            List(items) { item in
-                switch item {
-                case .ap(let ap):
-                    deviceLink(.ap(ap)) {
-                        DeviceRowView(name: item.name, model: item.model,
-                                     status: item.status, uptime: item.uptime)
+        let shown = items.filter(filter.includes)
+        return List {
+            ForEach(shown.groupedByStatus) { group in
+                Section {
+                    ForEach(group.items) { item in
+                        DeviceLink(item: item, onSelect: onSelect) {
+                            DeviceRow(item: item, showsSite: filter.site == nil)
+                        }
                     }
-                    .listRowBackground(Color.cardBackground)
-                case .switch_(let sw):
-                    deviceLink(.switch_(sw)) {
-                        DeviceRowView(name: item.name, model: item.model,
-                                     status: item.status, uptime: item.uptime)
+                } header: {
+                    HStack {
+                        Text(group.status.label)
+                        Spacer()
+                        Text(group.items.count.formatted()).monospacedDigit()
                     }
-                    .listRowBackground(Color.cardBackground)
-                case .stack(let stack):
-                    deviceLink(.switch_(stack.representative)) {
-                        StackRowView(stack: stack)
-                    }
-                    .listRowBackground(Color.cardBackground)
+                }
+                .listRowBackground(Color.cardBackground)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .refreshable { await viewModel.refresh() }
+        .safeAreaInset(edge: .top, spacing: 0) { filterBar(items) }
+        .overlay { if shown.isEmpty { emptyMessage } }
+        .animation(.default, value: filter)
+    }
+
+    private func filterBar(_ items: [DeviceItem]) -> some View {
+        var scope = filter
+        scope.onlyDown = false
+        let down = items.filter(scope.includes).downCount
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                SiteChip(site: filter.site) { isChoosingSite = true }
+                FilterChip(label: "Down", count: down.formatted(), isSelected: filter.onlyDown) {
+                    filter.onlyDown.toggle()
+                }
+                FilterChip(label: "Access points", isSelected: filter.type == .ap) {
+                    filter.type = filter.type == .ap ? .all : .ap
+                }
+                FilterChip(label: "Switches", isSelected: filter.type == .switch_) {
+                    filter.type = filter.type == .switch_ ? .all : .switch_
                 }
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Color.appBackground)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
         }
     }
 
-    @ViewBuilder
-    private func deviceLink<Row: View>(
-        _ target: SearchResult,
-        @ViewBuilder row: () -> Row
-    ) -> some View {
-        if let onSelect {
-            Button { onSelect(target) } label: {
-                row().contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        } else {
-            switch target {
-            case .ap(let ap):         NavigationLink(value: ap) { row() }
-            case .switch_(let sw):    NavigationLink(value: sw) { row() }
-            case .client(let client): NavigationLink(value: client) { row() }
-            case .site(let site):     NavigationLink(value: site) { row() }
+    private var emptyMessage: some View {
+        ContentUnavailableView {
+            Label(filter.onlyDown ? "Nothing is down" : "No devices", systemImage: filter.onlyDown ? "checkmark.circle" : "wifi.slash")
+        } description: {
+            Text(filter.site.map { "At \($0), with these filters." } ?? "With these filters.")
+        } actions: {
+            if filter != DeviceFilter() {
+                Button("Clear Filters") { filter = DeviceFilter() }
+                    .buttonStyle(.bordered)
             }
         }
     }
 }
 
 #Preview {
+    @Previewable @State var filter = DeviceFilter()
     NavigationStack {
-        DevicesView(client: PreviewMockClient())
+        DevicesView(client: PreviewMockClient(), filter: $filter)
     }
 }
