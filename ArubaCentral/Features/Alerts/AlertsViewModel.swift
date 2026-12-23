@@ -9,7 +9,8 @@ final class AlertsViewModel: ObservableObject {
     private let client: CentralAPIClientProtocol
     private let pageSize = 100
     private var nextCursor: String? = nil
-    private var hasMore  = false
+    @Published private var hasMore = false
+    var canLoadMore: Bool { hasMore }
     private var isLoadingMore = false
 
     var unacknowledgedCount: Int {
@@ -100,9 +101,9 @@ final class AlertsViewModel: ObservableObject {
                 alertsState = .loaded(page.items)
             }
         } catch let error as APIError {
-            if !appending { alertsState.fail(error, quietly: quietly) }
+            if !appending { alertsState.fail(error, quietly: quietly) } else if !Task.isCancelled { hasMore = false }
         } catch {
-            if !appending { alertsState.fail(.networkError, quietly: quietly) }
+            if !appending { alertsState.fail(.networkError, quietly: quietly) } else if !Task.isCancelled { hasMore = false }
         }
     }
 }

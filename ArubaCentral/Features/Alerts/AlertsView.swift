@@ -2,28 +2,35 @@ import SwiftUI
 
 struct AlertsView: View {
     @ObservedObject var viewModel: AlertsViewModel
-    @State private var navigationPath = NavigationPath()
-    @State private var severityFilter: AlertSeverity? = nil
-
-    init(viewModel: AlertsViewModel) {
-        self.viewModel = viewModel
-    }
+    @State private var severityFilter: AlertSeverity?
+    @State private var alertToClear: CentralAlert?
 
     var body: some View {
-        NavigationStack(path: $navigationPath) {
+        NavigationStack {
             LoadStateView(
                 state: viewModel.alertsState,
-                content: { alerts in alertList(alerts) },
+                content: { alerts in alertList(alerts.filter { !$0.isCleared }) },
                 retry: { Task { await viewModel.load() } }
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.appBackground)
             .navigationTitle("Alerts")
-            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: CentralAlert.self) { alert in
                 LiveAlertDetailView(viewModel: viewModel, alert: alert)
             }
         }
         .task { await viewModel.load() }
+        .confirmationDialog("Why are you clearing this alert?",
+                            isPresented: Binding(get: { alertToClear != nil }, set: { if !$0 { alertToClear = nil } }),
+                            titleVisibility: .visible, presenting: alertToClear) { alert in
+            ForEach(AlertClearReason.allCases) { reason in
+                Button(reason.rawValue) {
+                    Task { await viewModel.acknowledge(alertId: alert.id, reason: reason) }
+                }
+            }
+        } message: { alert in
+            Text("\(alert.name) will also be cleared in Central.")
+        }
         .alert("Action Failed", isPresented: Binding(
             get: { viewModel.actionError != nil },
             set: { if !$0 { viewModel.actionError = nil } }
@@ -32,69 +39,82 @@ struct AlertsView: View {
         } message: { Text(viewModel.actionError?.userMessage ?? "") }
     }
 
-    @ViewBuilder
-    private func alertList(_ alerts: [CentralAlert]) -> some View {
-        let active = alerts.filter { !$0.isCleared }
-        let displayed = severityFilter.map { s in active.filter { $0.severity == s } } ?? active
-        VStack(spacing: 0) {
-            filterBar
-            if displayed.isEmpty {
-                VStack(spacing: 12) {
-                    Spacer()
-                    Image(systemName: "bell.slash")
-                        .font(.system(size: 48))
-                        .foregroundStyle(.secondary)
-                    Text("No \(severityFilter?.rawValue ?? "") Alerts")
-                        .font(.headline)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
-            } else {
-                List(displayed) { alert in
-                    NavigationLink(value: alert) {
-                        AlertRowView(alert: alert)
-                    }
-                    .listRowBackground(
-                        ZStack {
-                            Color.cardBackground
-                            if !alert.isCleared { alert.severity.color.opacity(0.06) }
+    private func alertList(_ openAlerts: [CentralAlert]) -> some View {
+        let shown = severityFilter.map { severity in openAlerts.filter { $0.severity == severity } } ?? openAlerts
+        return List {
+            ForEach(AlertSeverity.byImportance, id: \.self) { severity in
+                let group = shown.filter { $0.severity == severity }
+                if !group.isEmpty {
+                    Section {
+                        ForEach(group) { alert in row(alert) }
+                    } header: {
+                        HStack {
+                            Text(severity.rawValue)
+                            Spacer()
+                            Text("\(group.count)").monospacedDigit()
                         }
-                    )
-                    .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
-                    .onAppear {
-                        if alert.id == displayed.last?.id { Task { await viewModel.loadNextPage() } }
                     }
+                    .listRowBackground(Color.cardBackground)
                 }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
-                .background(Color.appBackground)
-                .refreshable { await viewModel.refresh() }
+            }
+            if viewModel.canLoadMore {
+                HStack { Spacer(); ProgressView(); Spacer() }
+                    .listRowBackground(Color.clear)
+                    // Tied to the count so a page with nothing to show still leads to the next one.
+                    .task(id: openAlerts.count) { await viewModel.loadNextPage() }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .refreshable { await viewModel.refresh() }
+        .safeAreaInset(edge: .top, spacing: 0) { filterBar(openAlerts) }
+        .overlay {
+            if shown.isEmpty, !viewModel.canLoadMore {
+                ContentUnavailableView(
+                    severityFilter.map { "No \($0.rawValue.lowercased()) alerts" } ?? "No open alerts",
+                    systemImage: "checkmark.circle",
+                    description: Text(severityFilter == nil ? "Your network has nothing to report." : "Try another severity.")
+                )
             }
         }
     }
 
-    private var filterBar: some View {
+    private func row(_ alert: CentralAlert) -> some View {
+        NavigationLink(value: alert) { AlertRowView(alert: alert) }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button("Clear", systemImage: "checkmark") { alertToClear = alert }
+                    .tint(Color.brandAccent)
+            }
+            .contextMenu {
+                Button("Clear Alert", systemImage: "checkmark") { alertToClear = alert }
+            }
+    }
+
+    private func filterBar(_ openAlerts: [CentralAlert]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                SeverityFilterChip(label: "All", color: .brandAccent,
-                                   isSelected: severityFilter == nil) {
+                FilterChip(label: "All", count: countText(openAlerts.count), isSelected: severityFilter == nil) {
                     severityFilter = nil
                 }
-                ForEach([AlertSeverity.critical, .major, .minor, .info], id: \.self) { sev in
-                    SeverityFilterChip(label: sev.rawValue, color: sev.color,
-                                       isSelected: severityFilter == sev) {
-                        severityFilter = severityFilter == sev ? nil : sev
+                ForEach(AlertSeverity.byImportance, id: \.self) { severity in
+                    let total = openAlerts.filter { $0.severity == severity }.count
+                    if total > 0 || severityFilter == severity {
+                        FilterChip(label: severity.rawValue, count: countText(total), isSelected: severityFilter == severity) {
+                            severityFilter = severityFilter == severity ? nil : severity
+                        }
                     }
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.vertical, 8)
         }
-        .background(Color.appBackground)
     }
+
+    /// "100+" while more pages remain.
+    private func countText(_ loaded: Int) -> String { viewModel.canLoadMore ? "\(loaded)+" : "\(loaded)" }
 }
 
-/// Observes the list, so the page shows "Acknowledged" as soon as Central accepts it.
+/// Observes the list, so the page shows "Cleared" as soon as Central confirms it.
 private struct LiveAlertDetailView: View {
     @ObservedObject var viewModel: AlertsViewModel
     let alert: CentralAlert
@@ -106,81 +126,38 @@ private struct LiveAlertDetailView: View {
     }
 }
 
-private struct SeverityFilterChip: View {
-    let label: String
-    let color: Color
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(label)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(isSelected ? Color.onAccent : color)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(isSelected ? color : color.opacity(0.12), in: Capsule())
-                .overlay(Capsule().strokeBorder(color.opacity(isSelected ? 0 : 0.4), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 struct AlertRowView: View {
     let alert: CentralAlert
 
     var body: some View {
-        HStack(spacing: 0) {
-            // 4pt severity bar
-            Rectangle()
-                .fill(alert.isCleared ? Color.clear : alert.severity.color)
-                .frame(width: 4)
-                .clipShape(Capsule())
-                .accessibilityHidden(true)
-
-            HStack(spacing: 10) {
-                Image(systemName: alert.severity.systemImage)
-                    .foregroundStyle(alert.isCleared ? Color.secondary : alert.severity.color)
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(alert.name)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(alert.isCleared ? .secondary : .primary)
-                        if !alert.isCleared {
-                            AlertSeverityBadgeView(severity: alert.severity)
-                        }
-                    }
-                    HStack(spacing: 8) {
-                        if let site = alert.siteName {
-                            Text(site).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Text(alert.createdAt.formatted(.relative(presentation: .named)))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+        HStack(alignment: .top, spacing: 12) {
+            IconTile(systemImage: alert.severity.rowImage, color: alert.severity.color)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(alert.name).font(.body.weight(.semibold))
+                    Spacer(minLength: 0)
+                    Text(alert.createdAt, format: .relative(presentation: .numeric, unitsStyle: .narrow))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
                 }
-
-                Spacer()
-
-                if alert.isCleared {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Color.healthGood)
-                        .imageScale(.small)
-                        .accessibilityLabel("Acknowledged")
+                // Central names the affected device here and nowhere else in the list.
+                if let summary = alert.description, !summary.isEmpty {
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                }
+                if alert.isDeferred {
+                    Label("Deferred", systemImage: "clock")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
                 }
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 12)
         }
+        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityLabel)
-    }
-
-    private var accessibilityLabel: String {
-        let status = alert.isCleared ? "acknowledged" : "unacknowledged"
-        return "\(alert.severity.rawValue) alert: \(alert.name), \(status)"
+        .accessibilityLabel("\(alert.severity.rawValue) alert: \(alert.name). \(alert.description ?? "")\(alert.isDeferred ? ", deferred" : "")")
     }
 }
-

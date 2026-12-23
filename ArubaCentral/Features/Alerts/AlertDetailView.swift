@@ -52,14 +52,14 @@ struct AlertDetailView: View {
 
             Section("Status") {
                 if alert.isCleared {
-                    Label("Acknowledged", systemImage: "checkmark.circle.fill")
+                    Label("Cleared", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(Color.healthGood)
                         .listRowBackground(Color.cardBackground)
                 } else {
                     Button {
                         showingConfirm = true
                     } label: {
-                        Text("Acknowledge Alert")
+                        Text("Clear Alert")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
@@ -77,14 +77,14 @@ struct AlertDetailView: View {
         .background(Color.appBackground)
         .navigationTitle("Alert Detail")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Acknowledge this alert?",
+        .confirmationDialog("Why are you clearing this alert?",
                             isPresented: $showingConfirm,
                             titleVisibility: .visible) {
             ForEach(AlertClearReason.allCases) { reason in
                 Button(reason.rawValue) { onAcknowledge(reason) }
             }
         } message: {
-            Text("This clears the alert in Aruba Central. Choose a reason.")
+            Text("It will also be cleared in Central.")
         }
     }
 }

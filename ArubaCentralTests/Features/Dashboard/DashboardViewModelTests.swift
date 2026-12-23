@@ -121,23 +121,29 @@ final class DashboardViewModelTests: XCTestCase {
         XCTAssertEqual(mockClient.fetchSitesCallCount, 2)
     }
 
-    // MARK: - sorting
+    // MARK: - Devices down
 
-    func testSitesAreSortedByCriticalFirst() async {
-        let sites = [
-            makeSite(id: "s1", name: "Good",     score: 95),
-            makeSite(id: "s2", name: "Critical",  score: 20),
-            makeSite(id: "s3", name: "Warning",   score: 60),
-        ]
-        mockClient.sitesResult = .success(sites)
+    func testDownCountComesFromDevicesNotHealthScores() async {
+        mockClient.sitesResult = .success([makeSite(id: "s1", name: "HQ", score: 20)])
+        mockClient.apsResult = .success(.of([
+            makeAP("AP1", .down, site: "HQ"), makeAP("AP2", .up, site: "HQ"), makeAP("AP3", .unknown, site: "HQ"),
+            makeAP("AP4", .down, site: "Test Equipment"),
+        ]))
         await sut.load()
+        XCTAssertEqual(sut.summary.down, 1, "Unknown devices and hidden sites don't count")
+    }
 
-        guard case .loaded(let result) = sut.sitesState else {
-            return XCTFail("Expected loaded")
-        }
-        XCTAssertEqual(result[0].name, "Critical")
-        XCTAssertEqual(result[1].name, "Warning")
-        XCTAssertEqual(result[2].name, "Good")
+    func testDownCountIsUnknownWhenDevicesFail() async {
+        mockClient.sitesResult = .success([makeSite(id: "s1", name: "HQ", score: 90)])
+        mockClient.apsResult = .failure(.rateLimited)
+        await sut.load()
+        XCTAssertNil(sut.summary.down)
+        XCTAssertEqual(sut.sitesState.value?.count, 1)
+    }
+
+    private func makeAP(_ serial: String, _ status: DeviceStatus, site: String) -> AccessPoint {
+        AccessPoint(serial: serial, name: serial, model: "AP-635", status: status, ipAddress: nil, macAddress: "",
+                    firmware: nil, uptime: nil, site: site, clientCount: nil)
     }
 
     // MARK: - Hidden sites
