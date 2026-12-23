@@ -1,5 +1,5 @@
 import Combine
-import UIKit
+import Foundation
 
 @MainActor
 final class SwitchDetailViewModel: ObservableObject {
@@ -31,12 +31,6 @@ final class SwitchDetailViewModel: ObservableObject {
         if portsState.value == nil { portsState = .loading }
         if vlansState.value == nil { vlansState = .loading }
         await fetch(quietly: true)
-    }
-
-    func copyReport() async {
-        let port = portsState.value?.first { $0.status == .up }?.portId
-        UIPasteboard.general.string = await client.switchReport(for: sw, port: port)
-        actionMessage = .init(title: "Copied", text: "Paste it into a message to share. It has no names, serial numbers or addresses.")
     }
 
     func loadPower() async {

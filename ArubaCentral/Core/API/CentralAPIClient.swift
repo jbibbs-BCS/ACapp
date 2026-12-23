@@ -672,48 +672,6 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         return lines.joined(separator: "\n")
     }
 
-    func switchReport(for sw: CentralSwitch, port: String?) async -> String {
-        let siblings = (try? await fetchAllSwitches())?.filter { sw.stackId != nil && $0.stackId == sw.stackId } ?? []
-        var ids: [(label: String, id: String)] = []
-        if let stackId = sw.stackId { ids.append((label: "stack ID", id: stackId)) }
-        ids.append((label: sw.stackId == nil ? "serial" : "conductor", id: sw.serial))
-        let trendIds = ids
-        if let other = siblings.first(where: { $0.serial != sw.serial }) { ids.append((label: "member", id: other.serial)) }
-
-        var lines = ["\(sw.model), \(sw.stackId == nil ? "standalone" : "stack of \(siblings.count)")"]
-        for (label, id) in ids {
-            guard let path = try? pathSegment(id) else { continue }
-            let (code, body) = await reply("/network-monitoring/v1/switches/\(path)/interface-poe", [:])
-            let inner = body?["response"] as? [String: Any]
-            let items = (inner?["items"] ?? body?["response"] ?? body?["items"]) as? [[String: Any]] ?? []
-            lines.append("PoE by \(label): HTTP \(code) \(ReplyShape.describe(body)) ports: \(ReplyShape.ports(items))")
-        }
-
-        let siteId = (try? await fetchSiteHealth())?.first { $0.name == sw.siteName }?.id
-        let end = Date(timeIntervalSince1970: (now().timeIntervalSince1970 / 300).rounded(.down) * 300)
-        let start = end.addingTimeInterval(-86_400)
-        let filter = "timestamp gt \(start.formatted(.iso8601)) and timestamp lt \(end.formatted(.iso8601))"
-        let hardware: [(label: String, query: [String: String])] = [(label: "24 h", query: ["filter": filter])]
-        var interfaces = hardware
-        interfaces.append((label: "uplink", query: ["uplink": "true", "filter": filter]))
-        if let port {
-            interfaces.append((label: "port + 24 h", query: ["interface-id": port, "filter": filter]))
-            if let siteId {
-                interfaces.append((label: "port + 24 h + site", query: ["interface-id": port, "filter": filter, "site-id": siteId]))
-            }
-        }
-        for (label, id) in trendIds {
-            guard let path = try? pathSegment(id) else { continue }
-            for (name, queries) in [("hardware", hardware), ("interface", interfaces)] {
-                for (variant, query) in queries {
-                    let (code, body) = await reply("/network-monitoring/v1/switches/\(path)/\(name)-trends", query)
-                    lines.append("\(name) by \(label), \(variant): HTTP \(code) \(ReplyShape.describe(body))")
-                }
-            }
-        }
-        return lines.joined(separator: "\n")
-    }
-
     /// Only counts, states and times: no device names, addresses or credentials.
     private func answer(_ path: String, _ query: [String: String]) async -> String {
         let (code, content) = await reply(path, query)
