@@ -29,6 +29,11 @@ final class ClientDetailViewModel: ObservableObject {
         _ = await (device, place)
     }
 
+    func refresh() async {
+        apiClient.expireCache(containing: "/v1/clients/")
+        await load()
+    }
+
     private func findDevice() async {
         guard connectedDevice == nil, let serial = client.associatedDeviceSerial else { return }
         if client.connectionType == .wireless {
@@ -45,7 +50,7 @@ final class ClientDetailViewModel: ObservableObject {
 
     /// Looks in the switch list first: it carries the stack ID, which a stack's ports are read by.
     private func connectedSwitch(serial: String) async -> CentralSwitch? {
-        if let page = try? await apiClient.fetchSwitches(site: client.siteName, search: nil,
+        if let page = try? await apiClient.fetchSwitches(site: nil, search: nil,
                                                          limit: 1_000, next: nil) {
             for entry in page.items.groupedIntoStacks() {
                 switch entry {
@@ -92,7 +97,7 @@ struct ClientDetailView: View {
         .navigationTitle(name)
         .navigationSubtitle(subtitle)
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await viewModel.load() }
+        .refreshable { await viewModel.refresh() }
         .task { await viewModel.load() }
     }
 

@@ -37,6 +37,10 @@ protocol CentralAPIClientProtocol: AnyObject {
     func disconnectAllClientsFromAP(serial: String) async throws
     func bouncePort(_ portId: String, kind: PortBounceKind, on target: PortBounceTarget) async throws -> PortBounceOutcome
 
+    /// Forgets recent answers whose URL contains `fragment`, or all of them, so the next call
+    /// really asks Central.
+    func expireCache(containing fragment: String?)
+
     // Settings
     func testConnection() async throws
     func updateBaseURL(_ url: URL)

@@ -9,12 +9,37 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
 
     @Published var baseURL: URL
 
-    /// Pause between checks on an accepted action. Tests set it to zero.
+    /// One second, as every pause in this class counts it. Tests set it to zero.
     var actionPollInterval: UInt64 = 1_000_000_000
+
+    /// Central allows 10 calls a second for the whole account. Half is left for everyone else.
+    var maxCallsPerSecond = 5
+
+    private let usage: APIUsage
+    private let now: () -> Date
+    private var recentCalls: [Date] = []
+    private var replies: [URL: Reply] = [:]
+    private var inFlight: [URL: Task<Data, Error>] = [:]
+
+    private struct Reply {
+        let data: Data
+        let date: Date
+    }
+
+    /// How long an answer may be reused, in seconds. Pulling to refresh always asks again.
+    private enum MaxAge {
+        static let status: TimeInterval = 60
+        static let lists: TimeInterval = 120
+        static let vlans: TimeInterval = 300
+    }
 
     init(authManager: AuthTokenManager,
          session: URLSession = .shared,
-         baseURL: URL? = nil) {
+         baseURL: URL? = nil,
+         usage: APIUsage = .shared,
+         now: @escaping () -> Date = Date.init) {
+        self.usage = usage
+        self.now = now
         self.authManager = authManager
         self.session = session
         self.baseURL = baseURL ?? CentralRegion.defaultRegion.baseURL
@@ -32,6 +57,17 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         // attacker-influenced value could ever aim the client (and its Bearer token) elsewhere.
         guard CentralRegion.all.contains(where: { $0.baseURL == url }) else { return }
         baseURL = url
+        expireCache(containing: nil)
+    }
+
+    func expireCache(containing fragment: String?) {
+        guard let fragment else {
+            replies = [:]
+            inFlight = [:]
+            return
+        }
+        replies = replies.filter { !$0.key.absoluteString.contains(fragment) }
+        inFlight = inFlight.filter { !$0.key.absoluteString.contains(fragment) }
     }
 
     // MARK: - Private helpers
@@ -81,18 +117,82 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         return request
     }
 
-    private func perform<T: Decodable>(_ request: URLRequest) async throws -> T {
-        do {
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
+    /// Every call to Central goes through here: counted, and paced so this app can't use up the
+    /// account's calls per second.
+    private func send(_ request: URLRequest) async throws -> (data: Data, http: HTTPURLResponse) {
+        while recentCalls.count >= maxCallsPerSecond {
+            let wait = 1 - now().timeIntervalSince(recentCalls[0])
+            guard wait > 0, wait <= 1 else {      // over 1 means the clock was set back
+                recentCalls.removeFirst()
+                continue
+            }
+            try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+        }
+        recentCalls.append(now())
+        usage.recordCall()
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
+        usage.read(http)
+        return (data, http)
+    }
 
+    /// `maxAge` lets a recent answer to the same question be reused, and lets two pages asking at
+    /// once share one call. Zero always asks.
+    private func perform<T: Decodable>(_ request: URLRequest, maxAge: TimeInterval = 0) async throws -> T {
+        guard maxAge > 0, let url = request.url else { return try decode(try await load(request)) }
+        if let reply = replies[url], now().timeIntervalSince(reply.date) < maxAge {
+            usage.recordSaved()
+            return try decode(reply.data)
+        }
+        if let running = inFlight[url] {
+            usage.recordSaved()
+            return try decode(try await running.value)
+        }
+        // Its own task, so leaving the page doesn't throw away an answer already on its way.
+        let task = Task { try await load(request) }
+        inFlight[url] = task
+        let data: Data
+        do {
+            data = try await task.value
+        } catch {
+            if inFlight[url] == task { inFlight[url] = nil }
+            throw error
+        }
+        let value: T
+        do {
+            value = try decode(data)
+        } catch {
+            if inFlight[url] == task { inFlight[url] = nil }
+            throw error
+        }
+        // Not kept if a refresh came while it was on its way.
+        if inFlight[url] == task {
+            inFlight[url] = nil
+            replies = replies.filter { now().timeIntervalSince($0.value.date) < MaxAge.vlans }
+            replies[url] = Reply(data: data, date: now())
+        }
+        return value
+    }
+
+    private func decode<T: Decodable>(_ data: Data) throws -> T {
+        do { return try decoder.decode(T.self, from: data) }
+        catch { throw APIError.decodingError }
+    }
+
+    /// Asks, signing in again after a 401 and waiting once after a 429.
+    private func load(_ request: URLRequest) async throws -> Data {
+        do {
+            var (data, http) = try await send(request)
+            if http.statusCode == 429, usage.remainingToday != 0 {
+                let asked = http.value(forHTTPHeaderField: "Retry-After").flatMap(UInt64.init) ?? 2
+                try await Task.sleep(nanoseconds: min(max(asked, 1), 10) * actionPollInterval)
+                (data, http) = try await send(request)
+            }
             switch http.statusCode {
             case 200...299:
                 logAlertListIdentifiers(request: request, data: data)
-                do { return try decoder.decode(T.self, from: data) }
-                catch { throw APIError.decodingError }
-            case 401:
-                return try await retryAfterRefresh(request)
+                return data
+            case 401: return try await retryAfterRefresh(request)
             case 403: throw APIError.forbidden
             case 429: throw APIError.rateLimited
             default:  throw APIError.serverError(http.statusCode)
@@ -106,18 +206,14 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         }
     }
 
-    private func retryAfterRefresh<T: Decodable>(_ original: URLRequest) async throws -> T {
+    private func retryAfterRefresh(_ original: URLRequest) async throws -> Data {
         try await authManager.fetchNewToken()
         let newToken = try await authManager.validToken()
         var retried = original
         retried.setValue("Bearer \(newToken)", forHTTPHeaderField: "Authorization")
-
-        let (data, response) = try await session.data(for: retried)
-        guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
+        let (data, http) = try await send(retried)
         guard (200...299).contains(http.statusCode) else { throw APIError.sessionExpired }
-
-        do { return try decoder.decode(T.self, from: data) }
-        catch { throw APIError.decodingError }
+        return data
     }
 
     private func performVoid(_ request: URLRequest) async throws {
@@ -127,14 +223,12 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     /// Sends an action and returns its response body, which may be empty.
     private func performAction(_ request: URLRequest) async throws -> Data {
         do {
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
-
+            let (data, http) = try await send(request)
             switch http.statusCode {
             case 200...299:
                 return data
             case 401:
-                return try await retryActionAfterRefresh(request)
+                return try await retryAfterRefresh(request)
             case 403:
                 throw APIError.forbidden
             case 429:
@@ -197,18 +291,6 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         }
         print("Aruba Central alert identifiers: \(identifiers)")
         #endif
-    }
-
-    private func retryActionAfterRefresh(_ original: URLRequest) async throws -> Data {
-        try await authManager.fetchNewToken()
-        let newToken = try await authManager.validToken()
-        var retried = original
-        retried.setValue("Bearer \(newToken)", forHTTPHeaderField: "Authorization")
-
-        let (data, response) = try await session.data(for: retried)
-        guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
-        guard (200...299).contains(http.statusCode) else { throw APIError.sessionExpired }
-        return data
     }
 
     private func postRequest(path: String, body: some Encodable) async throws -> URLRequest {
@@ -311,7 +393,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
                 .init(name: "offset", value: "0")
             ]
         )
-        let response: SiteHealthListResponse = try await perform(request)
+        let response: SiteHealthListResponse = try await perform(request, maxAge: MaxAge.status)
         return response.items
     }
 
@@ -325,18 +407,18 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         if let site { filters.append("siteName eq '\(odataEscaped(site))'") }
         if !filters.isEmpty { queryItems.append(.init(name: "filter", value: filters.joined(separator: " and "))) }
         let request = try await buildRequest(path: "/network-monitoring/v1/aps", queryItems: queryItems)
-        let response: APListResponse = try await perform(request)
+        let response: APListResponse = try await perform(request, maxAge: MaxAge.lists)
         return PaginatedResponse(items: response.items, total: nil, next: response.next)
     }
 
     func fetchAPDetail(serial: String) async throws -> AccessPoint {
         let request = try await buildRequest(path: "/network-monitoring/v1/aps/\(try pathSegment(serial))")
-        return try await perform(request)
+        return try await perform(request, maxAge: MaxAge.status)
     }
 
     func fetchAPRadios(serial: String) async throws -> [Radio] {
         let request = try await buildRequest(path: "/network-monitoring/v1/aps/\(try pathSegment(serial))/radios")
-        let response: RadioListResponse = try await perform(request)
+        let response: RadioListResponse = try await perform(request, maxAge: MaxAge.status)
         return response.items
     }
 
@@ -357,7 +439,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
             path: "/network-monitoring/v1/clients",
             queryItems: queryItems
         )
-        let response: ClientListResponse = try await perform(request)
+        let response: ClientListResponse = try await perform(request, maxAge: MaxAge.lists)
 
         return PaginatedResponse(
             items: response.items,
@@ -376,28 +458,29 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         if let site { filters.append("siteName eq '\(odataEscaped(site))'") }
         if !filters.isEmpty { queryItems.append(.init(name: "filter", value: filters.joined(separator: " and "))) }
         let request = try await buildRequest(path: "/network-monitoring/v1/switches", queryItems: queryItems)
-        let response: SwitchListResponse = try await perform(request)
+        let response: SwitchListResponse = try await perform(request, maxAge: MaxAge.lists)
         return PaginatedResponse(items: response.items, total: nil, next: response.next)
     }
 
     func fetchSwitchDetail(serial: String) async throws -> CentralSwitch {
         let request = try await buildRequest(path: "/network-monitoring/v1/switches/\(try pathSegment(serial))")
-        return try await perform(request)
+        return try await perform(request, maxAge: MaxAge.status)
     }
 
     func fetchSwitchVitals(serial: String) async throws -> SwitchVitals {
-        try await perform(try await buildRequest(path: "/network-monitoring/v1/switches/\(try pathSegment(serial))"))
+        try await perform(try await buildRequest(path: "/network-monitoring/v1/switches/\(try pathSegment(serial))"),
+                          maxAge: MaxAge.status)
     }
 
     func fetchSwitchInterfaces(serial: String) async throws -> [SwitchInterface] {
         let request = try await buildRequest(path: "/network-monitoring/v1/switches/\(try pathSegment(serial))/interfaces")
-        let response: SwitchInterfaceListResponse = try await perform(request)
+        let response: SwitchInterfaceListResponse = try await perform(request, maxAge: MaxAge.status)
         return response.items
     }
 
     func fetchSwitchVLANs(serial: String) async throws -> [VLAN] {
         let request = try await buildRequest(path: "/network-monitoring/v1/switches/\(try pathSegment(serial))/vlans")
-        let response: VLANListResponse = try await perform(request)
+        let response: VLANListResponse = try await perform(request, maxAge: MaxAge.vlans)
         return response.items
     }
 
@@ -430,7 +513,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
             path: "/network-monitoring/v1/clients",
             queryItems: queryItems
         )
-        let response: ClientListResponse = try await perform(request)
+        let response: ClientListResponse = try await perform(request, maxAge: MaxAge.lists)
 
         return PaginatedResponse(
             items: response.items,
@@ -440,11 +523,11 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     }
 
     func fetchClientDetail(macAddress: String) async throws -> CentralClient {
-        try await perform(try await clientRequest(macAddress: macAddress))
+        try await perform(try await clientRequest(macAddress: macAddress), maxAge: MaxAge.status)
     }
 
     func fetchClientRecord(macAddress: String) async throws -> ClientRecord {
-        try await perform(try await clientRequest(macAddress: macAddress))
+        try await perform(try await clientRequest(macAddress: macAddress), maxAge: MaxAge.status)
     }
 
     private func clientRequest(macAddress: String) async throws -> URLRequest {
@@ -476,7 +559,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         ]
         if let next { queryItems.append(.init(name: "next", value: next)) }
         let request = try await buildRequest(path: "/network-notifications/v1/alerts", queryItems: queryItems)
-        let response: AlertListResponse = try await perform(request)
+        let response: AlertListResponse = try await perform(request, maxAge: MaxAge.status)
         return PaginatedResponse(items: response.items, total: nil, next: response.next)
     }
 
@@ -489,7 +572,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
             .init(name: "type", value: "severity"),
             .init(name: "filter", value: Self.openAlerts)
         ])
-        let response: AlertCountsResponse = try await perform(request)
+        let response: AlertCountsResponse = try await perform(request, maxAge: MaxAge.status)
         // Central leaves out severities with no alerts.
         return response.classificationData.first { AlertSeverity(central: $0.name) == .critical }?.count ?? 0
     }
@@ -533,9 +616,8 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     private func reply(_ path: String, _ query: [String: String]) async -> (code: Int, body: [String: Any]?) {
         let items = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let request = try? await buildRequest(path: path, queryItems: items),
-              let (data, response) = try? await session.data(for: request) else { return (0, nil) }
-        return ((response as? HTTPURLResponse)?.statusCode ?? 0,
-                (try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
+              let (data, http) = try? await send(request) else { return (0, nil) }
+        return (http.statusCode, (try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
     }
 
     func clearAlert(key: String, reason: AlertClearReason) async throws {
@@ -544,6 +626,11 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
             body: ClearAlertsBody(keys: [key], reason: reason.rawValue)
         )
         logAlertClearRequest(request)
+        // Last, because a list read while Central is still working shows the old state.
+        defer {
+            expireCache(containing: "/network-notifications/")
+            expireCache(containing: "/sites-health")
+        }
         let data = try await performAction(request)
         if let taskId = (try? decoder.decode(AlertActionAccepted.self, from: data))?.taskId {
             try await confirmAlertAction(taskId: taskId)
@@ -554,7 +641,8 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     /// if it reports a failure; if the outcome can't be read in time, the acceptance stands and
     /// the next refresh shows the real state.
     private func confirmAlertAction(taskId: String) async throws {
-        for _ in 0..<5 {
+        for delay: UInt64 in [1, 1, 2, 3] {
+            try? await Task.sleep(nanoseconds: delay * actionPollInterval)
             guard let request = try? await buildRequest(
                 path: "/network-notifications/v1/alerts/async-operations/\(try pathSegment(taskId))"
             ), let status: AlertActionStatus = try? await perform(request) else { return }
@@ -566,7 +654,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
                 let reason = status.error?.details ?? status.error?.message ?? "no reason given"
                 throw APIError.actionFailed("Central couldn't clear this alert: \(reason)")
             default:
-                try? await Task.sleep(nanoseconds: actionPollInterval)
+                continue
             }
         }
     }
@@ -582,6 +670,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
                 body: EmptyBody()
             )
         try await performVoid(request)
+        expireCache(containing: "/aps")
     }
 
     func blinkAPLED(serial: String) async throws {
@@ -607,8 +696,10 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
               let taskId = location.split(separator: "/").last.map(String.init) else { return .unconfirmed }
         let resultPath = "\(path)/async-operations/\(try pathSegment(taskId))"
 
-        for _ in 0..<20 {
-            try? await Task.sleep(nanoseconds: actionPollInterval)
+        defer { expireCache(containing: "/switches/\(target.deviceId)") }
+        // Checks less often as it goes: about 20 seconds in 7 calls.
+        for delay: UInt64 in [1, 2, 2, 3, 3, 4, 5] {
+            try? await Task.sleep(nanoseconds: delay * actionPollInterval)
             guard let request = try? await buildRequest(path: resultPath),
                   let result: PortBounceResult = try? await perform(request) else { continue }
 
@@ -639,8 +730,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         let request = try await buildRequest(path: "/network-monitoring/v1/sites-health",
                                              queryItems: [.init(name: "limit", value: "1")])
         do {
-            let (_, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
+            let (_, http) = try await send(request)
             switch http.statusCode {
             case 200...299: return
             case 401: throw APIError.unauthorized

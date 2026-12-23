@@ -8,7 +8,7 @@ final class ClientsViewModel: ObservableObject {
     @Published private(set) var sites: [String] = []
 
     private let client: CentralAPIClientProtocol
-    private let pageSize = 100
+    private let pageSize = 1_000
 
     var wirelessClients: [CentralClient] {
         guard case .loaded(let items) = clientsState else { return [] }
@@ -41,6 +41,7 @@ final class ClientsViewModel: ObservableObject {
     /// Keeps the list on screen until the new one is complete: removing it mid-refresh makes
     /// SwiftUI cancel the refresh.
     func refresh() async {
+        client.expireCache(containing: "/v1/clients")
         guard let site = selectedSite, clientsState.value != nil else {
             await selectSite(selectedSite)
             return

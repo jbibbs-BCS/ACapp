@@ -62,7 +62,7 @@ struct NeighbourDestinationResolver {
         var pages = 0
         repeat {
             try Task.checkCancellation()
-            let page = try await apiClient.fetchAPs(site: nil, search: nil, limit: 100, next: cursor)
+            let page = try await apiClient.fetchAPs(site: nil, search: nil, limit: 1_000, next: cursor)
             accessPoints.append(contentsOf: page.items)
             cursor = page.hasMore ? page.next : nil
             pages += 1

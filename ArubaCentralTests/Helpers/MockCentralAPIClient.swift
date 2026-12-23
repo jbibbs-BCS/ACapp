@@ -56,6 +56,7 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     /// Holds the client list back until this returns.
     var allClientsGate: (() async -> Void)?
     var lastSearchQuery: String?   = nil
+    var expiredFragments: [String?] = []
     var lastSiteFilter: String?    = nil
     var clientFetchCalls: [ClientFetchCall] = []
 
@@ -175,6 +176,8 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
         bounceCalls.append(portId)
         return try bounceResult.get()
     }
+
+    func expireCache(containing fragment: String?) { expiredFragments.append(fragment) }
 
     func testConnection() async throws {
         if let error = testConnectionError { throw error }

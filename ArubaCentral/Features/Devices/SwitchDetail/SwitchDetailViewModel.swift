@@ -25,7 +25,10 @@ final class SwitchDetailViewModel: ObservableObject {
         await fetch(quietly: true)
     }
 
-    func refresh() async { await fetch(quietly: false) }
+    func refresh() async {
+        client.expireCache(containing: sw.stackId ?? sw.serial)
+        await fetch(quietly: false)
+    }
 
     /// `quietly` only matters for tabs that already have data; the others always show the error.
     private func fetch(quietly: Bool) async {

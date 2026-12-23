@@ -24,6 +24,7 @@ final class CentralAPIClientTests: XCTestCase {
             session: MockURLProtocol.makeSession(),
             baseURL: URL(string: "https://us1.api.central.arubanetworks.com")!
         )
+        sut.maxCallsPerSecond = .max
     }
 
     override func tearDown() {

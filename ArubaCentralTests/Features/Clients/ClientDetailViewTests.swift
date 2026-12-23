@@ -78,7 +78,7 @@ final class ClientDetailViewTests: XCTestCase {
         guard case .switch_(let sw) = sut.connectedDevice else { return XCTFail("Expected a switch") }
         XCTAssertEqual(sw.serial, "SW-SN000")
         XCTAssertEqual(sw.stackId, "STACK-1")
-        XCTAssertEqual(mockClient.lastSiteFilter, "HQ")
+        XCTAssertNil(mockClient.lastSiteFilter, "The whole list is usually cached; one site's is not")
     }
 
     func testUnknownDeviceLeavesNoLink() async {

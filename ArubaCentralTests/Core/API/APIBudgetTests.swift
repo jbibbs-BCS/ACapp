@@ -1,0 +1,108 @@
+import XCTest
+@testable import ArubaCentral
+
+/// The app shares Central's rate limit with other people and tools, so it must not ask twice.
+@MainActor
+final class APIBudgetTests: XCTestCase {
+    private var sut: CentralAPIClient!
+    private var usage: APIUsage!
+    private var defaults: UserDefaults!
+    private var time = Date(timeIntervalSince1970: 1_800_000_000)
+    private let keychain = KeychainManager()
+
+    override func setUp() {
+        super.setUp()
+        KeychainManager.Key.allCases.forEach { keychain.delete(for: $0) }
+        try! keychain.save("valid-token", for: .accessToken)
+        try! keychain.save(String(Date().timeIntervalSince1970 + 3600), for: .tokenExpiry)
+        defaults = UserDefaults(suiteName: "APIBudgetTests")!
+        defaults.removePersistentDomain(forName: "APIBudgetTests")
+        usage = APIUsage(defaults: defaults, now: { [unowned self] in time })
+        sut = CentralAPIClient(authManager: AuthTokenManager(session: MockURLProtocol.makeSession()),
+                               session: MockURLProtocol.makeSession(), usage: usage, now: { [unowned self] in time })
+        sut.actionPollInterval = 0
+        sut.maxCallsPerSecond = .max
+        MockURLProtocol.respondWith(statusCode: 200, json: #"{"items":[],"next":null}"#)
+    }
+
+    override func tearDown() {
+        KeychainManager.Key.allCases.forEach { keychain.delete(for: $0) }
+        MockURLProtocol.requestHandler = nil
+        super.tearDown()
+    }
+
+    func testRepeatedQuestionIsAskedOnceUntilItIsOld() async throws {
+        _ = try await sut.fetchSiteHealth()
+        _ = try await sut.fetchSiteHealth()
+        XCTAssertEqual(usage.calls, 1)
+        XCTAssertEqual(usage.saved, 1)
+
+        time += 61
+        _ = try await sut.fetchSiteHealth()
+        XCTAssertEqual(usage.calls, 2)
+    }
+
+    func testTwoPagesAskingAtOnceShareACall() async throws {
+        async let first = sut.fetchAllAPs()
+        async let second = sut.fetchAllAPs()
+        _ = try await (first, second)
+        XCTAssertEqual(usage.calls, 1)
+    }
+
+    func testRefreshAsksAgainButOnlyForItsOwnData() async throws {
+        _ = try await sut.fetchSiteHealth()
+        _ = try await sut.fetchAllAPs()
+        sut.expireCache(containing: "/v1/aps")
+        _ = try await sut.fetchSiteHealth()
+        _ = try await sut.fetchAllAPs()
+        XCTAssertEqual(usage.calls, 3)
+    }
+
+    func testFailuresAreNotKept() async throws {
+        MockURLProtocol.respondWith(statusCode: 500, json: "{}")
+        do {
+            _ = try await sut.fetchSiteHealth()
+            XCTFail("Expected throw")
+        } catch { XCTAssertEqual(error as? APIError, .serverError(500)) }
+        MockURLProtocol.respondWith(statusCode: 200, json: #"{"items":[]}"#)
+        _ = try await sut.fetchSiteHealth()
+        XCTAssertEqual(usage.calls, 2)
+    }
+
+    func testClearingAnAlertForgetsTheAlertList() async throws {
+        _ = try await sut.fetchAlerts()
+        MockURLProtocol.respondWith(statusCode: 200, json: "{}")
+        try await sut.clearAlert(key: "k", reason: .resolved)
+        MockURLProtocol.respondWith(statusCode: 200, json: #"{"items":[],"next":null}"#)
+        _ = try await sut.fetchAlerts()
+        XCTAssertEqual(usage.calls, 3)
+    }
+
+    func testRateLimitIsRetriedOnlyOnce() async {
+        MockURLProtocol.respondWith(statusCode: 429, json: "{}")
+        do {
+            _ = try await sut.fetchSiteHealth()
+            XCTFail("Expected throw")
+        } catch { XCTAssertEqual(error as? APIError, .rateLimited) }
+        XCTAssertEqual(usage.calls, 2)
+    }
+
+    func testReadsWhatIsLeftForTheAccount() async throws {
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil,
+                             headerFields: ["X-RateLimit-Remaining-day": "4210", "X-RateLimit-Limit-day": "5000"])!,
+             Data(#"{"items":[]}"#.utf8))
+        }
+        _ = try await sut.fetchSiteHealth()
+        XCTAssertEqual(usage.remainingToday, 4_210)
+        XCTAssertEqual(usage.dailyLimit, 5_000)
+    }
+
+    func testCountsStartOverEachDayAndSurviveARelaunch() {
+        usage.recordCall()
+        XCTAssertEqual(APIUsage(defaults: defaults, now: { [unowned self] in time }).calls, 1)
+        time += 86_400
+        usage.recordCall()
+        XCTAssertEqual(usage.calls, 1)
+    }
+}

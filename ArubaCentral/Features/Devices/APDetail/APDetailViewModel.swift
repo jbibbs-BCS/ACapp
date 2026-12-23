@@ -29,7 +29,10 @@ final class APDetailViewModel: ObservableObject {
         await fetch(quietly: true)
     }
 
-    func refresh() async { await fetch(quietly: false) }
+    func refresh() async {
+        client.expireCache(containing: ap.serial)
+        await fetch(quietly: false)
+    }
 
     /// Apart from the rest, which doesn't wait for it: the page only loses a link without it.
     func loadSite() async {
