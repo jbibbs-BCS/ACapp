@@ -56,7 +56,7 @@ struct ClientDetails: Decodable, Equatable {
 
     subscript(_ field: Field) -> String? { values[field] }
 
-    static func meaningful(_ text: String) -> String? {
+    nonisolated static func meaningful(_ text: String) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return ["", "-", "--", "null", "none", "n/a", "unknown"].contains(text.lowercased()) ? nil : text
     }

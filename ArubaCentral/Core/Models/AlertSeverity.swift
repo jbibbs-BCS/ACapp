@@ -5,11 +5,14 @@ enum AlertSeverity: String, Codable, Comparable, Equatable {
     case info = "Info"
 
     /// Central's spelling varies between APIs, so case is ignored.
-    init?(central text: String) {
-        guard let match = Self.byImportance.first(where: { $0.rawValue.caseInsensitiveCompare(text) == .orderedSame }) else {
-            return nil
+    nonisolated init?(central text: String) {
+        switch text.lowercased() {
+        case "critical": self = .critical
+        case "major":    self = .major
+        case "minor":    self = .minor
+        case "info":     self = .info
+        default:         return nil
         }
-        self = match
     }
 
     private var sortOrder: Int {

@@ -102,7 +102,7 @@ struct SwitchVitals: Decodable, Equatable {
     }
 
     /// Reads "1/8" and "['1/8','2/1']" alike.
-    static func ports(in text: String) -> [String] {
+    nonisolated static func ports(in text: String) -> [String] {
         text.components(separatedBy: CharacterSet(charactersIn: "[]'\", ")).filter { !$0.isEmpty }
     }
 
