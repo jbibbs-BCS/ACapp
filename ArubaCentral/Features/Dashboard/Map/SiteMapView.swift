@@ -8,7 +8,6 @@ struct SiteMapView: View {
     let missingCount: Int
 
     @State private var showsOnlyProblems = false
-    @State private var selectedID: String?
 
     private var shown: [LocatedSite] {
         showsOnlyProblems ? sites.filter { $0.entry.site.healthLevel != .good } : sites
@@ -17,21 +16,7 @@ struct SiteMapView: View {
     private var problemCount: Int { sites.filter { $0.entry.site.healthLevel != .good }.count }
 
     var body: some View {
-        SiteMap(sites: shown, selectedID: selectedID) { selectedID = $0.id }
-            .ignoresSafeArea(edges: .bottom)
-            .safeAreaInset(edge: .bottom) {
-                if let selected = shown.first(where: { $0.id == selectedID }) {
-                    card(for: selected)
-                } else if missingCount > 0 {
-                    Text(missingCount == 1 ? "1 site has no usable address in Central."
-                                           : "\(missingCount) sites have no usable address in Central.")
-                        .font(.footnote)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(.regularMaterial, in: Capsule())
-                        .padding(.bottom, 8)
-                }
-            }
+        SiteMapPane(sites: shown, missingCount: missingCount)
             .navigationTitle("Sites")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -44,6 +29,32 @@ struct SiteMapView: View {
                         .pickerStyle(.segmented)
                         .frame(maxWidth: 240)
                     }
+                }
+            }
+    }
+}
+
+/// The map and the card for the chosen site, without a title, so it can also sit beside a list.
+struct SiteMapPane: View {
+    let sites: [LocatedSite]
+    let missingCount: Int
+
+    @State private var selectedID: String?
+
+    var body: some View {
+        SiteMap(sites: sites, selectedID: selectedID) { selectedID = $0.id }
+            .ignoresSafeArea(edges: .bottom)
+            .safeAreaInset(edge: .bottom) {
+                if let selected = sites.first(where: { $0.id == selectedID }) {
+                    card(for: selected)
+                } else if missingCount > 0 {
+                    Text(missingCount == 1 ? "1 site has no usable address in Central."
+                                           : "\(missingCount) sites have no usable address in Central.")
+                        .font(.footnote)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding(.bottom, 8)
                 }
             }
             .onAppear {

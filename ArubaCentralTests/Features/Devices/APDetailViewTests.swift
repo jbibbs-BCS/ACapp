@@ -4,16 +4,6 @@ import XCTest
 @MainActor
 final class APDetailViewTests: XCTestCase {
 
-    func test_init_acceptsClientSelectionHandler() {
-        let view = APDetailView(
-            ap: makeAP(),
-            apiClient: MockCentralAPIClient(),
-            onClientSelected: { _ in }
-        )
-
-        XCTAssertNotNil(view)
-    }
-
     func test_init_retainsClientForDefaultClientNavigation() {
         let apiClient = MockCentralAPIClient()
         let view = APDetailView(ap: makeAP(), apiClient: apiClient)

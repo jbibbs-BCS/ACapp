@@ -6,13 +6,16 @@ struct DevicesView: View {
     @State private var isChoosingSite = false
     /// Set in split layouts, where a selection fills the detail column instead of pushing.
     private let onSelect: ((SearchResult) -> Void)?
+    private let selected: SearchResult?
 
     init(client: CentralAPIClientProtocol,
          filter: Binding<DeviceFilter> = .constant(DeviceFilter()),
+         selected: SearchResult? = nil,
          onSelect: ((SearchResult) -> Void)? = nil) {
         _viewModel = StateObject(wrappedValue: DevicesViewModel(apiClient: client))
         _filter = filter
         self.onSelect = onSelect
+        self.selected = selected
     }
 
     var body: some View {
@@ -39,6 +42,7 @@ struct DevicesView: View {
                         DeviceLink(item: item, onSelect: onSelect) {
                             DeviceRow(item: item, showsSite: filter.site == nil)
                         }
+                        .selectableRow(isSelected: item.target.id == selected?.id)
                     }
                 } header: {
                     HStack {
@@ -47,7 +51,6 @@ struct DevicesView: View {
                         Text(group.items.count.formatted()).monospacedDigit()
                     }
                 }
-                .listRowBackground(Color.cardBackground)
             }
         }
         .listStyle(.insetGrouped)

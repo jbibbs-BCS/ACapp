@@ -4,6 +4,8 @@ struct DashboardView: View {
     @StateObject private var viewModel: DashboardViewModel
     @ObservedObject private var locator = SiteLocator.shared
     @State private var showsHealthySites = false
+    @State private var width: CGFloat = 0
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let onSelectTab: (AppTab) -> Void
     let onSettingsTapped: () -> Void
     /// Called with every site each time Central's site summary is read.
@@ -37,6 +39,7 @@ struct DashboardView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.appBackground)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .navigationTitle("Overview")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -74,28 +77,57 @@ struct DashboardView: View {
             let located = summary.entries.compactMap { entry in
                 locator.coordinate(for: entry.site).map { LocatedSite(entry: entry, coordinate: $0) }
             }
-            ScrollView {
-                VStack(spacing: 0) {
-                    if !located.isEmpty {
-                        mapHeader(located, missingCount: summary.entries.count - located.count)
-                    }
-                    VStack(spacing: 24) {
-                        summaryCard(summary)
-                        attentionSection(summary)
-                        healthySection(summary)
-                    }
-                    .frame(maxWidth: 700)
-                    .padding(.horizontal, 16)
-                    .padding(.top, located.isEmpty ? 12 : -Self.mapOverlap)
-                    .padding(.bottom, 24)
+            Group {
+                if isWide, !located.isEmpty {
+                    wideLayout(summary, located)
+                } else {
+                    tallLayout(summary, located)
                 }
-                .frame(maxWidth: .infinity)
             }
-            .ignoresSafeArea(edges: located.isEmpty ? [] : .top)
-            .refreshable { await viewModel.refresh() }
             .animation(.easeInOut(duration: 0.35), value: located.isEmpty)
             .task(id: sites.map(\.address)) { await locator.locate(sites) }
         }
+    }
+
+    /// Room for the list and a map side by side: an iPad in landscape.
+    private var isWide: Bool { sizeClass == .regular && width >= 1_000 }
+
+    private func wideLayout(_ summary: NetworkSummary, _ located: [LocatedSite]) -> some View {
+        HStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 24) {
+                    summaryCard(summary)
+                    attentionSection(summary)
+                    healthySection(summary)
+                }
+                .padding(16)
+            }
+            .refreshable { await viewModel.refresh() }
+            .frame(width: 420)
+            SiteMapPane(sites: located, missingCount: summary.entries.count - located.count)
+        }
+    }
+
+    private func tallLayout(_ summary: NetworkSummary, _ located: [LocatedSite]) -> some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                if !located.isEmpty {
+                    mapHeader(located, missingCount: summary.entries.count - located.count)
+                }
+                VStack(spacing: 24) {
+                    summaryCard(summary)
+                    attentionSection(summary)
+                    healthySection(summary)
+                }
+                .frame(maxWidth: 700)
+                .padding(.horizontal, 16)
+                .padding(.top, located.isEmpty ? 12 : -Self.mapOverlap)
+                .padding(.bottom, 24)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .ignoresSafeArea(edges: located.isEmpty ? [] : .top)
+        .refreshable { await viewModel.refresh() }
     }
 
     // MARK: - Map

@@ -240,13 +240,4 @@ final class DevicesViewModel: ObservableObject {
             .map { SiteOption(name: $0.key, count: $0.value.deviceCount, down: $0.value.downCount) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
-
-    func devices(forSite siteID: String) -> [DeviceItem] {
-        (devicesState.value ?? []).filter { $0.siteName == siteID }
-    }
-
-    func device(withSerial serial: String) -> DeviceItem? {
-        // For a stack, `serial` is the representative (conductor) serial.
-        devicesState.value?.first { $0.serial == serial }
-    }
 }

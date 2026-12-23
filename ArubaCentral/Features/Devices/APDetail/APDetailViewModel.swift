@@ -6,6 +6,8 @@ final class APDetailViewModel: ObservableObject {
     @Published private(set) var detailState:  LoadState<AccessPoint>     = .idle
     @Published private(set) var radiosState:  LoadState<[Radio]>         = .idle
     @Published private(set) var clientsState: LoadState<[CentralClient]> = .idle
+    /// The site this AP is at, once found.
+    @Published private(set) var site: Site?
     @Published var actionError: APIError?   = nil
     @Published var actionNotice: String?    = nil
     @Published var showingRebootConfirm     = false
@@ -28,6 +30,12 @@ final class APDetailViewModel: ObservableObject {
     }
 
     func refresh() async { await fetch(quietly: false) }
+
+    /// Apart from the rest, which doesn't wait for it: the page only loses a link without it.
+    func loadSite() async {
+        guard site == nil, let name = ap.siteName else { return }
+        site = try? await client.fetchSiteHealth().first { $0.name == name }
+    }
 
     /// `quietly` only matters for tabs that already have data; the others always show the error.
     private func fetch(quietly: Bool) async {

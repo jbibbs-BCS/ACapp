@@ -167,7 +167,8 @@ struct ClientDetailView: View {
     }
 }
 
-private extension CentralClient {
+extension CentralClient {
+    /// A symbol for the kind of device it is.
     var symbol: String {
         let kind = [clientFunction, clientCategory, clientOperatingSystem].compactMap { $0?.lowercased() }.joined(separator: " ")
         if kind.contains("print") { return "printer" }

@@ -45,6 +45,15 @@ final class APDetailViewModelTests: XCTestCase {
         XCTAssertEqual(error, .forbidden)
     }
 
+    func testLoadSiteFindsTheSiteByName() async {
+        mockClient.sitesResult = .success([
+            Site(id: "s1", name: "Annex", healthPct: 90, deviceCount: 1, clientCount: 1, alertCount: 0),
+            Site(id: "s2", name: "HQ", healthPct: 80, deviceCount: 1, clientCount: 1, alertCount: 0),
+        ])
+        await sut.loadSite()
+        XCTAssertEqual(sut.site?.id, "s2")
+    }
+
     func testRebootAPCallsClient() async throws {
         await sut.rebootAP()
         XCTAssertEqual(mockClient.rebootCallCount, 1)

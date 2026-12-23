@@ -90,24 +90,19 @@ struct RootView: View {
     @ViewBuilder
     private var devicesTab: some View {
         if sizeClass == .regular {
-            GeometryReader { geo in
-                if LayoutHelper.isThreeColumn(width: geo.size.width) {
-                    ThreeColumnDevicesView(apiClient: apiClient)
-                } else {
-                    SplitTabView {
-                        DevicesView(client: apiClient, filter: $deviceFilter, onSelect: { selectedDevice = $0 })
-                    } content: {
-                        if let selectedDevice {
-                            // The id gives each selection its own view model.
-                            NavigationStack {
-                                deviceDetail(selectedDevice)
-                                    .networkDestinations(apiClient: apiClient)
-                            }
-                            .id(selectedDevice.id)
-                        } else {
-                            Text("Select a device").foregroundStyle(.secondary)
-                        }
+            SplitTabView {
+                DevicesView(client: apiClient, filter: $deviceFilter, selected: selectedDevice,
+                            onSelect: { selectedDevice = $0 })
+            } content: {
+                if let selectedDevice {
+                    // The id gives each selection its own view model.
+                    NavigationStack {
+                        deviceDetail(selectedDevice)
+                            .networkDestinations(apiClient: apiClient)
                     }
+                    .id(selectedDevice.id)
+                } else {
+                    placeholder("Choose a device", "wifi", "Its details will show here.")
                 }
             }
         } else {
@@ -132,9 +127,7 @@ struct RootView: View {
     private var clientsTab: some View {
         if sizeClass == .regular {
             SplitTabView {
-                ClientsView(apiClient: apiClient, onClientSelected: { client in
-                    selectedClient = client
-                })
+                ClientsView(apiClient: apiClient, selected: selectedClient, onClientSelected: { selectedClient = $0 })
             } content: {
                 if let selectedClient {
                     NavigationStack {
@@ -143,7 +136,7 @@ struct RootView: View {
                     }
                     .id(selectedClient.id)
                 } else {
-                    Text("Select a client").foregroundStyle(.secondary)
+                    placeholder("Choose a client", "person.2", "Pick a site first, then a client.")
                 }
             }
         } else {
@@ -152,6 +145,12 @@ struct RootView: View {
                     .networkDestinations(apiClient: apiClient)
             }
         }
+    }
+
+    private func placeholder(_ title: String, _ image: String, _ hint: String) -> some View {
+        ContentUnavailableView(title, systemImage: image, description: Text(hint))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.appBackground)
     }
 
     private func colorScheme(for raw: String) -> ColorScheme? {

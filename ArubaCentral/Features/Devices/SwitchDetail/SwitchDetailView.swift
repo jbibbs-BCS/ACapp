@@ -43,13 +43,7 @@ struct SwitchDetailView: View {
             Picker("Section", selection: $tab) {
                 ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
             }
-            .pickerStyle(.segmented)
-            .controlSize(.large)
-            // Nearly solid, so ports scrolling underneath don't show through the labels.
-            .background(Color.appBackground.opacity(0.94), in: Capsule())
-            .frame(maxWidth: 700)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .sectionPickerStyle()
         }
         .navigationTitle(sw.name)
         .navigationSubtitle([sw.model, sw.siteName].compactMap { $0 }.joined(separator: ", "))
@@ -72,23 +66,7 @@ private struct SwitchOverviewTab: View {
             VStack(spacing: 24) {
                 statusCard
                 FactCard(title: "Details", facts: facts)
-                if let site {
-                    NavigationLink { SiteDetailView(site: site, apiClient: apiClient) } label: {
-                        CardRow {
-                            HStack(spacing: 12) {
-                                IconTile(systemImage: "building.2", color: .healthColor(for: site.healthLevel))
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(site.name).font(.body.weight(.semibold))
-                                    Text("\(site.healthLevel.accessibilityLabel), \(site.healthPct)% health")
-                                        .font(.subheadline).foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                        }
-                        .cardStyle()
-                    }
-                    .buttonStyle(.plain)
-                }
+                if let site { SiteLinkCard(site: site, apiClient: apiClient) }
             }
             .frame(maxWidth: 700)
             .padding(16)

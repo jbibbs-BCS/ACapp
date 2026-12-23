@@ -1,45 +1,52 @@
 import SwiftUI
 
 struct APDetailView: View {
-    @StateObject private var viewModel: APDetailViewModel
-    @State private var selectedTab = 0
-    private let apiClient: CentralAPIClientProtocol
-    private let onClientSelected: ((CentralClient) -> Void)?
+    private enum Tab: String, CaseIterable, Identifiable {
+        case overview = "Overview", radios = "Radios", clients = "Clients"
+        var id: String { rawValue }
+    }
 
-    init(ap: AccessPoint,
-         apiClient: CentralAPIClientProtocol,
-         onClientSelected: ((CentralClient) -> Void)? = nil) {
+    @StateObject private var viewModel: APDetailViewModel
+    @State private var tab = Tab.overview
+    private let apiClient: CentralAPIClientProtocol
+
+    init(ap: AccessPoint, apiClient: CentralAPIClientProtocol) {
         _viewModel = StateObject(wrappedValue: APDetailViewModel(ap: ap, apiClient: apiClient))
         self.apiClient = apiClient
-        self.onClientSelected = onClientSelected
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Section", selection: $selectedTab) {
-                Text("Overview").tag(0)
-                Text("Radios").tag(1)
-                Text("Clients").tag(2)
-            }
-            .pickerStyle(.segmented)
-            .controlSize(.large)
-            .frame(maxWidth: 700)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-
-            Group {
-                switch selectedTab {
-                case 0: overviewTab
-                case 1: radiosTab
-                default: clientsTab
-                }
+        Group {
+            switch tab {
+            case .overview:
+                LoadStateView(state: viewModel.detailState, content: { ap in
+                    APOverviewTab(ap: ap, clientCount: ap.clientCount ?? viewModel.ap.clientCount,
+                                  site: viewModel.site, apiClient: apiClient)
+                }, retry: { Task { await viewModel.load() } })
+            case .radios:
+                LoadStateView(state: viewModel.radiosState, content: { radios in
+                    APRadiosTab(radios: radios)
+                }, retry: { Task { await viewModel.load() } })
+            case .clients:
+                LoadStateView(state: viewModel.clientsState, content: { clients in
+                    APClientsTab(clients: clients, reportedCount: viewModel.ap.clientCount ?? 0, apiClient: apiClient)
+                }, retry: { Task { await viewModel.load() } })
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.appBackground)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Picker("Section", selection: $tab) {
+                ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .sectionPickerStyle()
+        }
         .navigationTitle(viewModel.ap.name)
+        .navigationSubtitle([viewModel.ap.model, viewModel.ap.siteName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { actionMenu }
         .task { await viewModel.load() }
+        .task { await viewModel.loadSite() }
         .refreshable { await viewModel.refresh() }
         .alert("Action Failed", isPresented: Binding(
             get: { viewModel.actionError != nil },
@@ -69,186 +76,191 @@ struct APDetailView: View {
         }
     }
 
-    // MARK: - Tabs
-
-    @ViewBuilder
-    private var overviewTab: some View {
-        LoadStateView(state: viewModel.detailState,
-                      content: { ap in APOverviewContent(ap: ap) },
-                      retry: { Task { await viewModel.load() } })
-    }
-
-    @ViewBuilder
-    private var radiosTab: some View {
-        LoadStateView(state: viewModel.radiosState,
-                      content: { radios in
-                          List(radios) { radio in
-                              RadioRowView(radio: radio)
-                                  .listRowBackground(Color.cardBackground)
-                          }
-                          .listStyle(.insetGrouped)
-                          .scrollContentBackground(.hidden)
-                          .background(Color.appBackground)
-                      },
-                      retry: { Task { await viewModel.load() } })
-    }
-
-    @ViewBuilder
-    private var clientsTab: some View {
-        LoadStateView(state: viewModel.clientsState,
-                      content: clientsContent,
-                      retry: { Task { await viewModel.load() } })
-    }
-
-    @ViewBuilder
-    private func clientsContent(_ clients: [CentralClient]) -> some View {
-        if clients.isEmpty {
-            VStack(spacing: 12) {
-                Spacer()
-                Image(systemName: "person.slash")
-                    .font(.system(size: 40))
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                if let count = viewModel.ap.clientCount, count > 0 {
-                    Text("\(count) client(s) connected")
-                        .font(.headline)
-                    Text("Client details are not available for this AP.\nThe API does not support per-device filtering.")
-                        .font(.caption)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal)
-                } else {
-                    Text("No clients connected")
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-        } else {
-            List(clients) { client in
-                clientRow(client)
-                    .listRowBackground(Color.cardBackground)
-            }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Color.appBackground)
-        }
-    }
-
-    @ViewBuilder
-    private func clientRow(_ client: CentralClient) -> some View {
-        if let onClientSelected {
-            Button { onClientSelected(client) } label: {
-                APClientRowView(client: client)
-            }
-            .buttonStyle(.plain)
-        } else {
-            NavigationLink {
-                ClientDetailView(client: client, apiClient: apiClient)
-            } label: {
-                APClientRowView(client: client)
-            }
-        }
-    }
-
     @ToolbarContentBuilder
     private var actionMenu: some ToolbarContent {
-        ToolbarItem(placement: .navigationBarTrailing) {
-            Menu {
-                Button { viewModel.showingRebootConfirm = true } label: {
-                    Label("Reboot AP", systemImage: "arrow.clockwise")
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu("Actions", systemImage: "ellipsis") {
+                Button("Blink LED", systemImage: "light.beacon.max") { viewModel.showingBlinkConfirm = true }
+                Button("Reboot AP", systemImage: "arrow.clockwise", role: .destructive) {
+                    viewModel.showingRebootConfirm = true
                 }
-                Button { viewModel.showingBlinkConfirm = true } label: {
-                    Label("Blink LED", systemImage: "light.beacon.max")
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
             }
         }
     }
 }
 
-// MARK: - Sub-views
+// MARK: - Overview
 
-private struct APOverviewContent: View {
+private struct APOverviewTab: View {
     let ap: AccessPoint
+    let clientCount: Int?
+    let site: Site?
+    let apiClient: CentralAPIClientProtocol
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                statusCard
+                if !ap.enabledWLANs.isEmpty {
+                    CardSection(title: "Networks", items: ap.enabledWLANs, id: \.id) { wlan in networkRow(wlan) }
+                }
+                FactCard(title: "Details", facts: facts)
+                if let site { SiteLinkCard(site: site, apiClient: apiClient) }
+            }
+            .frame(maxWidth: 700)
+            .padding(16)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var statusCard: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                IconTile(systemImage: ap.status.systemImage, color: ap.status.color)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(statusTitle).font(.title3.bold())
+                    if ap.status == .up, let uptime = ap.uptime {
+                        Text("Up \(UptimeText.short(uptime))").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 12) {
+                StatText(value: clientCount?.formatted() ?? "\u{2013}", label: "Clients")
+                StatText(value: networkCount.formatted(), label: networkCount == 1 ? "Network" : "Networks")
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle(cornerRadius: 26)
+    }
+
+    /// One network can be on several bands, each with its own row.
+    private var networkCount: Int { Set(ap.enabledWLANs.map(\.wlanName)).count }
+
+    private var statusTitle: String {
+        switch ap.status {
+        case .up:      return "Online"
+        case .down:    return "Offline"
+        case .unknown: return "Status unknown"
+        }
+    }
+
+    private func networkRow(_ wlan: WLAN) -> some View {
+        let band = wlan.band.map { ClientFacts.band($0) }
+        let vlan = wlan.vlan.map { "VLAN \($0)" }
+        return HStack(spacing: 12) {
+            IconTile(systemImage: "wifi", color: .brandAccent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(wlan.wlanName).font(.body.weight(.semibold))
+                Text([band, vlan].compactMap { $0 }.joined(separator: ", "))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var facts: [Fact] {
+        [
+            fact("IP", ap.ipAddress, copy: true),
+            fact("MAC", ap.macAddress, copy: true),
+            fact("Serial", ap.serial, copy: true),
+            fact("Model", ap.model),
+            fact("Firmware", ap.firmware),
+        ].compactMap { $0 }
+    }
+
+    private func fact(_ label: String, _ value: String?, copy: Bool = false) -> Fact? {
+        value.flatMap(ClientDetails.meaningful).map { Fact(label: label, value: $0, isCopyable: copy) }
+    }
+}
+
+// MARK: - Radios
+
+private struct APRadiosTab: View {
+    let radios: [Radio]
+
+    var body: some View {
+        if radios.isEmpty {
+            ContentUnavailableView("No radios", systemImage: "antenna.radiowaves.left.and.right.slash",
+                                   description: Text("Central has no radio details for this access point."))
+        } else {
+            ScrollView {
+                VStack(spacing: 14) {
+                    ForEach(radios) { radio in card(radio) }
+                }
+                .frame(maxWidth: 700)
+                .padding(16)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func card(_ radio: Radio) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                IconTile(systemImage: "antenna.radiowaves.left.and.right", color: .brandAccent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(radio.band.isEmpty ? "Radio \(radio.index)" : ClientFacts.band(radio.band)).font(.title3.bold())
+                    if let ssid = radio.ssid { Text(ssid).font(.subheadline).foregroundStyle(.secondary) }
+                }
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 12) {
+                StatText(value: radio.channel.map { "\($0)" } ?? "\u{2013}", label: "Channel")
+                StatText(value: radio.clientCount.formatted(), label: "Clients")
+                if let throughput = radio.throughput {
+                    StatText(value: throughput.formatted(.number.precision(.fractionLength(0))), label: "Mbps")
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle(cornerRadius: 24)
+    }
+}
+
+// MARK: - Clients
+
+private struct APClientsTab: View {
+    let clients: [CentralClient]
+    /// Clients Central counts on this access point, whether or not it lists them.
+    let reportedCount: Int
+    let apiClient: CentralAPIClientProtocol
+
     var body: some View {
         List {
-            Section("Device Info") {
-                LabeledContent("Model", value: ap.model)
-                LabeledContent("Serial", value: ap.serial)
-                if let fw = ap.firmware  { LabeledContent("Firmware", value: fw) }
-                if let ip = ap.ipAddress { LabeledContent("IP",       value: ip) }
-                LabeledContent("MAC", value: ap.macAddress)
-            }
-            .listRowBackground(Color.cardBackground)
-            Section("Status") {
-                LabeledContent("Status", value: ap.status.longLabel)
-                if let uptime = ap.uptime {
-                    LabeledContent("Uptime", value: UptimeText.short(uptime))
-                }
-                if let count = ap.clientCount {
-                    LabeledContent("Clients", value: "\(count)")
-                }
-            }
-            .listRowBackground(Color.cardBackground)
-            if !ap.enabledWLANs.isEmpty {
-                Section("WLANs") {
-                    ForEach(ap.enabledWLANs) { wlan in
-                        HStack(spacing: 8) {
-                            Text(wlan.wlanName)
-                            Spacer()
-                            if let band = wlan.band {
-                                Text(band)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if let vlan = wlan.vlan {
-                                Text("VLAN \(vlan)")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
+            ForEach(clients) { client in
+                NavigationLink { ClientDetailView(client: client, apiClient: apiClient) } label: {
+                    ClientRowView(client: client)
                 }
                 .listRowBackground(Color.cardBackground)
             }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color.appBackground)
+        .overlay {
+            if clients.isEmpty {
+                if reportedCount > 0 {
+                    ContentUnavailableView("Clients not listed", systemImage: "person.2.slash",
+                                           description: Text("Central counts \(reportedCount) here but didn\u{2019}t list them."))
+                } else {
+                    ContentUnavailableView("No clients", systemImage: "person.2.slash",
+                                           description: Text("Nobody is connected to this access point."))
+                }
+            }
+        }
     }
 }
 
-struct RadioRowView: View {
-    let radio: Radio
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(radio.band).font(.headline)
-                Spacer()
-                Text("\(radio.clientCount) clients").font(.caption).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 16) {
-                if let ch = radio.channel  { Label("Ch \(ch)", systemImage: "dot.radiowaves.left.and.right") }
-                if let ssid = radio.ssid   { Label(ssid,       systemImage: "wifi") }
-                if let tp = radio.throughput { Label(String(format: "%.0f Mbps", tp), systemImage: "arrow.up.arrow.down") }
-            }
-            .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-private struct APClientRowView: View {
-    let client: CentralClient
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading) {
-                Text(client.name ?? "Unknown").font(.subheadline)
-                Text(client.ipAddress ?? "—").font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Text(client.connectionType == .wireless ? "Wireless" : "Wired")
-                .font(.caption).foregroundStyle(.secondary)
-        }
+#Preview {
+    NavigationStack {
+        APDetailView(ap: AccessPoint(serial: "AP001", name: "AP-Lobby", model: "AP-515", status: .up,
+                                     ipAddress: "10.0.1.10", macAddress: "AA:BB:CC:DD:EE:01", firmware: "10.4.1.0",
+                                     uptime: 864_000, site: "HQ Campus", clientCount: 24),
+                     apiClient: PreviewMockClient())
     }
 }
