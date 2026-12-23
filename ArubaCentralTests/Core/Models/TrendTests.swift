@@ -75,6 +75,17 @@ final class TrendTests: XCTestCase {
         XCTAssertEqual(PortPower.byPort(readings)["1/1/7"]?.watts, 5)
     }
 
+    func testGraphStartsAtZeroAndReadsTheNearestMoment() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let line = TrendSeries(name: "Sent", points: [TrendPoint(date: start, value: 10),
+                                                      TrendPoint(date: start.addingTimeInterval(300), value: 50)])
+        let trend = Trend(unit: .bytes, series: [line])
+        XCTAssertEqual(trend.valueRange.lowerBound, 0)
+        XCTAssertGreaterThan(trend.valueRange.upperBound, 50)
+        XCTAssertEqual(trend.readings(near: start.addingTimeInterval(200)).first?.point.value, 50)
+        XCTAssertEqual(Trend(unit: .percent, series: [line]).valueRange, 0...100)
+    }
+
     func testScannedLabels() {
         XCTAssertEqual(DeviceCode.candidates(in: " CNABC12345 "), ["CNABC12345"])
         XCTAssertEqual(DeviceCode.candidates(in: "https://x.co/a?sn=CNABC12345").last, "CNABC12345")

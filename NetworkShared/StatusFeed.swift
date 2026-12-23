@@ -19,29 +19,33 @@ final class StatusFeed {
         let sites: SiteReply = try await get("/network-monitoring/v1/sites-health", ["limit": "1000", "offset": "0"])
         let alerts: AlertReply = try await get("/network-notifications/v1/alerts/classification",
                                                ["type": "severity", "filter": "status in ('Active', 'Deferred')"])
-        let accessPoints = try await downBySite("/network-monitoring/v1/aps")
-        let switches = try await downBySite("/network-monitoring/v1/switches")
+        let accessPoints = try await tallies("/network-monitoring/v1/aps")
+        let switches = try await tallies("/network-monitoring/v1/switches")
         let shown = sites.items.filter { !StatusSnapshot.hiddenSites.contains($0.siteName.lowercased()) }
         let lines = shown.map { site in
             StatusSnapshot.SiteLine(name: site.siteName,
                                     healthPct: site.health?.groups.first { $0.name == "Good" }?.value ?? 0,
-                                    down: accessPoints[site.siteName, default: 0] + switches[site.siteName, default: 0])
+                                    accessPoints: accessPoints[site.siteName] ?? .init(),
+                                    switches: switches[site.siteName] ?? .init())
         }
         let critical = alerts.classificationData.first { $0.name.caseInsensitiveCompare("Critical") == .orderedSame }
         return StatusSnapshot(date: now(), sites: lines, clients: shown.reduce(0) { $0 + ($1.clients?.count ?? 0) },
                               critical: critical?.count ?? 0)
     }
 
-    /// Offline devices for each site. Every page is read, up to a limit no real network reaches.
-    private func downBySite(_ path: String) async throws -> [String: Int] {
-        var counts: [String: Int] = [:]
+    /// Devices up and down at each site. Every page is read, up to a limit no real network reaches.
+    private func tallies(_ path: String) async throws -> [String: StatusSnapshot.Tally] {
+        var counts: [String: StatusSnapshot.Tally] = [:]
         var next: String?
         for _ in 0..<20 {
             var query = ["limit": "1000"]
             if let next { query["next"] = next }
             let page: DeviceReply = try await get(path, query)
-            for device in page.items where ["DOWN", "OFFLINE"].contains(device.status?.uppercased() ?? "") {
-                if let site = device.siteName { counts[site, default: 0] += 1 }
+            for device in page.items {
+                guard let site = device.siteName else { continue }
+                let status = device.status?.uppercased() ?? ""
+                counts[site, default: .init()].add(isUp: ["UP", "ONLINE"].contains(status),
+                                                   isDown: ["DOWN", "OFFLINE"].contains(status))
             }
             next = page.next
             if next == nil { break }

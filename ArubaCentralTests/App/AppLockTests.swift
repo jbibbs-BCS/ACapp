@@ -12,6 +12,8 @@ final class AppLockTests: XCTestCase {
         let lock = makeLock(enabled: true)
         answer = false
         lock.phaseChanged(to: .active)
+        XCTAssertFalse(lock.isLocked, "The loading picture plays first")
+        lock.splashFinished()
         XCTAssertTrue(lock.isLocked)
         await lock.unlock()
         XCTAssertTrue(lock.isLocked, "A refusal keeps it locked")
@@ -34,6 +36,7 @@ final class AppLockTests: XCTestCase {
     func testStaysOutOfTheWayWhenOff() async {
         let lock = makeLock(enabled: false)
         lock.phaseChanged(to: .active)
+        lock.splashFinished()
         XCTAssertFalse(lock.isLocked)
         XCTAssertEqual(askCount, 0)
         answer = false

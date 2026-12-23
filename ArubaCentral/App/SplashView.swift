@@ -77,10 +77,14 @@ struct CircuitTrace: Equatable {
 /// Continues from the system launch screen: same background, same logo, same place. The circuit then
 /// draws itself outward and the app fades in. The app is already loading underneath.
 struct SplashView: View {
+    /// Shows the finished picture and stays, as the backdrop of the lock screen.
+    var isStill = false
     let onFinished: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
+
+    private var isMoving: Bool { !isStill && !reduceMotion }
 
     private static let drawTime = 0.65
     private static let totalTime = 1.9
@@ -97,11 +101,11 @@ struct SplashView: View {
             let traces = CircuitTrace.all(in: geometry.size, logo: Self.logoSize)
             ZStack {
                 Self.base
-                TimelineView(.animation(paused: reduceMotion)) { timeline in
+                TimelineView(.animation(paused: !isMoving)) { timeline in
                     // Reduce Motion shows the finished picture, with nothing moving.
-                    let time = reduceMotion ? Self.totalTime : timeline.date.timeIntervalSince(start)
+                    let time = isMoving ? timeline.date.timeIntervalSince(start) : Self.totalTime
                     Canvas { context, size in
-                        draw(traces, at: time, pulses: !reduceMotion, in: &context, size: size)
+                        draw(traces, at: time, pulses: isMoving, in: &context, size: size)
                     }
                 }
                 Image("LaunchLogo")
@@ -111,10 +115,11 @@ struct SplashView: View {
         }
         .ignoresSafeArea()
         .contentShape(Rectangle())
-        .onTapGesture(perform: onFinished)
+        .onTapGesture { if !isStill { onFinished() } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(Brand.current.organization), loading")
         .task {
+            guard !isStill else { return }
             start = Date()
             try? await Task.sleep(for: .seconds(reduceMotion ? 0.7 : Self.totalTime))
             guard !Task.isCancelled else { return }
@@ -183,6 +188,8 @@ struct SplashGate<Content: View>: View {
             content()
             if isShowingSplash {
                 SplashView {
+                    // First, so that nothing shows between the picture and the lock.
+                    AppLock.shared.splashFinished()
                     withAnimation(.easeOut(duration: 0.35)) { isShowingSplash = false }
                 }
                 .transition(.opacity)
