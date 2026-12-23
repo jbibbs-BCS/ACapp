@@ -10,10 +10,10 @@ struct SiteMapView: View {
     @State private var showsOnlyProblems = false
 
     private var shown: [LocatedSite] {
-        showsOnlyProblems ? sites.filter { $0.entry.site.healthLevel != .good } : sites
+        showsOnlyProblems ? sites.filter { $0.entry.needsAttention } : sites
     }
 
-    private var problemCount: Int { sites.filter { $0.entry.site.healthLevel != .good }.count }
+    private var problemCount: Int { sites.filter { $0.entry.needsAttention }.count }
 
     var body: some View {
         SiteMapPane(sites: shown, missingCount: missingCount)

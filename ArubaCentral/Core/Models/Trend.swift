@@ -22,6 +22,17 @@ enum TrendChart: String, Identifiable {
     case clients = "Clients", traffic = "Traffic", load = "Load", power = "PoE", errors = "Errors"
 
     var id: String { rawValue }
+
+    /// What the graph answers, in a sentence.
+    var explanation: String {
+        switch self {
+        case .clients: return "How many devices were connected"
+        case .traffic: return "How much data was moving"
+        case .load:    return "How hard the device was working"
+        case .power:   return "Power supplied to connected devices, against what the switch can give"
+        case .errors:  return "Damaged or dropped frames. A steady zero is ideal"
+        }
+    }
 }
 
 enum TrendPeriod: Int, CaseIterable, Identifiable {
@@ -55,6 +66,17 @@ struct TrendSeries: Identifiable, Equatable {
 enum TrendUnit {
     case count, percent, watts, bitsPerSecond, bytes
 
+    /// The title of the graph's vertical axis.
+    var axisTitle: String {
+        switch self {
+        case .count:         return "Count"
+        case .percent:       return "Percent used"
+        case .watts:         return "Watts"
+        case .bitsPerSecond: return "Speed"
+        case .bytes:         return "Data per reading"
+        }
+    }
+
     func text(_ value: Double) -> String {
         switch self {
         case .count:   return value.formatted(.number.precision(.fractionLength(0)))
@@ -74,6 +96,21 @@ enum TrendUnit {
 struct Trend: Equatable {
     let unit: TrendUnit
     let series: [TrendSeries]
+
+    /// From zero, so that small changes don't look like big ones.
+    var valueRange: ClosedRange<Double> {
+        if unit == .percent { return 0...100 }
+        let highest = series.flatMap(\.points).map(\.value).max() ?? 0
+        return 0...max(highest * 1.1, 1)
+    }
+
+    /// Each line's reading closest to a moment.
+    func readings(near date: Date) -> [(name: String, point: TrendPoint)] {
+        series.compactMap { line in
+            let nearest = line.points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
+            return nearest.map { (name: line.name, point: $0) }
+        }
+    }
 
     func latest(_ name: String) -> Double? { series.first { $0.name == name }?.points.last?.value }
 }

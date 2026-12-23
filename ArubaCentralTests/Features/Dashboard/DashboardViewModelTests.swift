@@ -147,6 +147,7 @@ final class DashboardViewModelTests: XCTestCase {
         mockClient.savedCopyDate = nil
         await sut.load()
         XCTAssertEqual(sut.snapshot?.down, 1)
+        XCTAssertEqual(sut.snapshot?.accessPoints, StatusSnapshot.Tally(up: 0, down: 1, total: 1))
         XCTAssertEqual(sut.snapshot?.worst.map(\.name), ["HQ"])
     }
 

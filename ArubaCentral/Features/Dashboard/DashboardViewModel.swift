@@ -7,6 +7,8 @@ final class DashboardViewModel: ObservableObject {
     @Published private(set) var updatedAt: Date?
     @Published private var downBySite: [String: Int]?
     @Published private var criticalAlerts: Int?
+    private var accessPointTallies: [String: StatusSnapshot.Tally] = [:]
+    private var switchTallies: [String: StatusSnapshot.Tally] = [:]
     /// For the widget. Set only when every number is fresh.
     @Published private(set) var snapshot: StatusSnapshot?
 
@@ -61,9 +63,11 @@ final class DashboardViewModel: ObservableObject {
     }
 
     private func takeSnapshot() {
-        guard let sites = sitesState.value, let downBySite, let criticalAlerts else { return }
+        guard let sites = sitesState.value, let criticalAlerts else { return }
         let lines = sites.map {
-            StatusSnapshot.SiteLine(name: $0.name, healthPct: $0.healthPct, down: downBySite[$0.name] ?? 0)
+            StatusSnapshot.SiteLine(name: $0.name, healthPct: $0.healthPct,
+                                    accessPoints: accessPointTallies[$0.name] ?? .init(),
+                                    switches: switchTallies[$0.name] ?? .init())
         }
         snapshot = StatusSnapshot(date: now(), sites: lines, clients: sites.reduce(0) { $0 + $1.clientCount },
                                   critical: criticalAlerts)
@@ -85,6 +89,17 @@ final class DashboardViewModel: ObservableObject {
         let down = lists.0.filter { $0.status == .down }.compactMap(\.siteName)
             + lists.1.filter { $0.status == .down }.compactMap(\.siteName)
         downBySite = Dictionary(grouping: down, by: { $0 }).mapValues(\.count)
+        accessPointTallies = Self.tally(lists.0.map { ($0.siteName, $0.status) })
+        switchTallies = Self.tally(lists.1.map { ($0.siteName, $0.status) })
         return true
+    }
+
+    private static func tally(_ devices: [(site: String?, status: DeviceStatus)]) -> [String: StatusSnapshot.Tally] {
+        var result: [String: StatusSnapshot.Tally] = [:]
+        for device in devices {
+            guard let site = device.site else { continue }
+            result[site, default: .init()].add(isUp: device.status == .up, isDown: device.status == .down)
+        }
+        return result
     }
 }

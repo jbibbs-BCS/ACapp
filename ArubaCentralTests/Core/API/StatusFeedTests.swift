@@ -39,7 +39,10 @@ final class StatusFeedTests: XCTestCase {
         XCTAssertEqual(snapshot.down, 2, "The hidden site doesn't count")
         XCTAssertEqual(snapshot.critical, 2)
         XCTAssertEqual(snapshot.clients, 15)
-        XCTAssertEqual(snapshot.worst.map(\.name), ["Oak"])
+        XCTAssertEqual(snapshot.accessPoints, .init(up: 1, down: 1, total: 2))
+        XCTAssertEqual(snapshot.switches, .init(up: 0, down: 1, total: 1))
+        XCTAssertEqual(snapshot.worst.map(\.name), ["Oak", "Elm"], "Elm is healthy but has a switch down")
+        XCTAssertEqual(snapshot.worst.map(\.downText), ["1 AP down", "1 switch down"])
     }
 
     func testAnyFailedCallMeansNoSnapshot() async {

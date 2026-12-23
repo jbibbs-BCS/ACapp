@@ -101,6 +101,9 @@ struct StatusView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(entry.isStale ? "Old numbers, updated" : "Updated") \(snapshot.date.formatted(date: .omitted, time: .shortened))")
             Spacer(minLength: 0)
+            if family == .systemMedium, snapshot.needAttention > 3 {
+                Text("\(snapshot.needAttention) sites affected").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -111,29 +114,49 @@ struct StatusView: View {
                 number(snapshot.critical, "Critical")
             }
             Spacer(minLength: 0)
-            if let worst = snapshot.worst.first { line(worst) } else { allHealthy(snapshot) }
+            tally("APs up", snapshot.accessPoints)
+            tally("Switches up", snapshot.switches)
         }
     }
 
     private func medium(_ snapshot: StatusSnapshot) -> some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                number(snapshot.down, "Devices down")
-                number(snapshot.critical, "Critical alerts")
+                HStack(spacing: 8) {
+                    number(snapshot.down, "Down")
+                    number(snapshot.critical, "Critical")
+                }
+                Spacer(minLength: 0)
+                tally("APs up", snapshot.accessPoints)
+                tally("Switches up", snapshot.switches)
             }
-            .frame(width: 104, alignment: .leading)
-            VStack(alignment: .leading, spacing: 7) {
+            .frame(width: 128, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
                 if snapshot.worst.isEmpty {
                     allHealthy(snapshot)
                 } else {
                     ForEach(snapshot.worst.prefix(3)) { line($0) }
-                    if snapshot.needAttention > 3 {
-                        Text("and \(snapshot.needAttention - 3) more").font(.caption).foregroundStyle(.secondary)
-                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// "APs up  412/415", in red when one is down.
+    private func tally(_ label: String, _ tally: StatusSnapshot.Tally) -> some View {
+        HStack(spacing: 4) {
+            Text(label).foregroundStyle(.secondary)
+            Spacer(minLength: 2)
+            Text(verbatim: "\(tally.up)/\(tally.total)")
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .foregroundStyle(tally.down > 0 ? Color("StatusCritical") : Color.primary)
+        }
+        .font(.caption)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(tally.up) of \(tally.total), \(tally.down) down")
     }
 
     private func number(_ value: Int, _ label: String) -> some View {
@@ -152,16 +175,24 @@ struct StatusView: View {
     }
 
     private func line(_ site: StatusSnapshot.SiteLine) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(site.name).font(.footnote.weight(.semibold)).lineLimit(1)
-            Spacer(minLength: 2)
-            Text("\(site.healthPct)%")
-                .font(.footnote.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(site.healthPct < 50 ? Color("StatusCritical") : Color("StatusWarning"))
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(site.name).font(.footnote.weight(.semibold))
+                Spacer(minLength: 2)
+                Text("\(site.healthPct)%")
+                    .font(.footnote.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(healthColor(site.healthPct))
+            }
+            if let down = site.downText { Text(down).font(.caption2).foregroundStyle(Color("StatusCritical")) }
         }
+        .lineLimit(1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(site.name), health \(site.healthPct) percent, \(site.down) down")
+        .accessibilityLabel("\(site.name), health \(site.healthPct) percent, \(site.downText ?? "nothing down")")
+    }
+
+    private func healthColor(_ percent: Int) -> Color {
+        percent < 50 ? Color("StatusCritical") : percent < 80 ? Color("StatusWarning") : Color("StatusGood")
     }
 
     private func allHealthy(_ snapshot: StatusSnapshot) -> some View {
@@ -174,9 +205,12 @@ struct StatusView: View {
 extension StatusSnapshot {
     /// Made-up sites for the widget gallery.
     static let sample = StatusSnapshot(date: Date(), sites: [
-        SiteLine(name: "Oakridge High", healthPct: 46, down: 4),
-        SiteLine(name: "Cedar Middle", healthPct: 68, down: 2),
-        SiteLine(name: "Elm Primary", healthPct: 97, down: 0),
+        SiteLine(name: "Oakridge High", healthPct: 46, accessPoints: Tally(up: 45, down: 3, total: 48),
+                 switches: Tally(up: 7, down: 1, total: 8)),
+        SiteLine(name: "Cedar Middle", healthPct: 68, accessPoints: Tally(up: 30, down: 2, total: 32),
+                 switches: Tally(up: 5, down: 0, total: 5)),
+        SiteLine(name: "Elm Primary", healthPct: 97, accessPoints: Tally(up: 24, down: 0, total: 24),
+                 switches: Tally(up: 4, down: 0, total: 4)),
     ], clients: 2_104, critical: 2)
 }
 

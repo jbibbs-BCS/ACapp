@@ -85,7 +85,12 @@ struct TrendsView: View {
                                    description: Text("Central has no \(chart.rawValue.lowercased()) readings for this period."))
         } else {
             VStack(alignment: .leading, spacing: 18) {
-                TrendLines(trend: trend)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(chart.rawValue).font(.title3.bold())
+                    Text(chart.explanation).font(.subheadline).foregroundStyle(.secondary)
+                }
+                TrendLines(trend: trend, period: period)
+                Divider()
                 ForEach(trend.series) { series in summary(series, trend.unit) }
                 if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
             }
@@ -113,28 +118,94 @@ struct TrendsView: View {
 
 private struct TrendLines: View {
     let trend: Trend
+    let period: TrendPeriod
+    /// The moment under the finger.
+    @State private var touched: Date?
 
     var body: some View {
-        Chart {
-            ForEach(trend.series) { series in
-                ForEach(series.points) { point in
-                    LineMark(x: .value("Time", point.date), y: .value("Value", point.value),
-                             series: .value("Series", series.name))
+        VStack(alignment: .leading, spacing: 12) {
+            readout
+            Chart {
+                lines
+                if let touched {
+                    RuleMark(x: .value("Time", touched))
+                        .foregroundStyle(Color.statusNeutral.opacity(0.6))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
                 }
-                .foregroundStyle(by: .value("Series", series.name))
+            }
+            .chartForegroundStyleScale(range: [Color.brandAccent, Color.healthWarning, Color.healthGood, Color.statusNeutral])
+            .chartLegend(position: .top, alignment: .leading, spacing: 12)
+            .chartYScale(domain: trend.valueRange)
+            .chartYAxis { valueAxis }
+            .chartXAxis { timeAxis }
+            .chartYAxisLabel(trend.unit.axisTitle, position: .topLeading)
+            .chartXAxisLabel(period == .week ? "Day" : "Time of day", alignment: .center)
+            .chartXSelection(value: $touched)
+            .frame(height: 300)
+            .accessibilityLabel("Graph of \(trend.series.map(\.name).joined(separator: " and "))")
+        }
+    }
+
+    /// Always takes the same room, so the graph doesn't jump when touched.
+    private var readout: some View {
+        Group {
+            if let touched, let first = trend.readings(near: touched).first {
+                let values = trend.readings(near: touched).map { "\($0.name) \(trend.unit.text($0.point.value))" }
+                Text("\(time(first.point.date)): \(values.joined(separator: ", "))").fontWeight(.semibold)
+            } else {
+                Text("Touch the graph to read any moment.").foregroundStyle(.secondary)
             }
         }
-        .chartForegroundStyleScale(range: [Color.brandAccent, Color.healthWarning, Color.healthGood, Color.statusNeutral])
-        .chartYAxis {
-            AxisMarks { mark in
+        .font(.subheadline)
+        .monospacedDigit()
+        .lineLimit(2, reservesSpace: true)
+    }
+
+    private func time(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    }
+
+    @ChartContentBuilder
+    private var lines: some ChartContent {
+        ForEach(trend.series) { series in
+            ForEach(series.points) { point in
+                LineMark(x: .value("Time", point.date), y: .value(trend.unit.axisTitle, point.value),
+                         series: .value("Line", series.name))
+            }
+            .foregroundStyle(by: .value("Line", series.name))
+            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+        }
+    }
+
+    private var valueAxis: some AxisContent {
+        AxisMarks(position: .leading, values: .automatic(desiredCount: 5)) { mark in
+            AxisGridLine()
+            AxisValueLabel {
+                if let value = mark.as(Double.self) { Text(trend.unit.text(value)).font(.footnote) }
+            }
+        }
+    }
+
+    @AxisContentBuilder
+    private var timeAxis: some AxisContent {
+        switch period {
+        case .threeHours:
+            AxisMarks(values: .stride(by: .minute, count: 30)) { _ in
                 AxisGridLine()
-                AxisValueLabel {
-                    if let value = mark.as(Double.self) { Text(trend.unit.text(value)) }
-                }
+                AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+                    .font(.footnote)
+            }
+        case .day:
+            AxisMarks(values: .stride(by: .hour, count: 6)) { _ in
+                AxisGridLine()
+                AxisValueLabel(format: .dateTime.hour()).font(.footnote)
+            }
+        case .week:
+            AxisMarks(values: .stride(by: .day)) { _ in
+                AxisGridLine()
+                AxisValueLabel(format: .dateTime.weekday(.abbreviated)).font(.footnote)
             }
         }
-        .frame(height: 230)
-        .accessibilityLabel("Graph of \(trend.series.map(\.name).joined(separator: " and "))")
     }
 }
 

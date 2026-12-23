@@ -99,16 +99,34 @@ struct SiteDetailView: View {
     // MARK: - Facts
 
     private var facts: some View {
-        HStack(spacing: 12) {
-            StatText(value: viewModel.downCount.map(String.init) ?? "\u{2013}", label: "Down", isBad: (viewModel.downCount ?? 0) > 0)
-            StatText(value: viewModel.upCount.map(String.init) ?? "\u{2013}", label: "Up")
-            StatText(value: site.clientCount.formatted(), label: "Clients")
-            StatText(value: "\(site.alertCount)", label: "Alerts")
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                typeStat("Access points up", "wifi", viewModel.accessPoints)
+                typeStat("Switches up", "xserve", viewModel.switches)
+            }
+            Divider()
+            HStack(spacing: 12) {
+                StatText(value: viewModel.downCount.map(String.init) ?? "\u{2013}", label: "Devices down",
+                         isBad: (viewModel.downCount ?? 0) > 0)
+                StatText(value: site.clientCount.formatted(), label: "Clients")
+                StatText(value: "\(site.alertCount)", label: "Alerts")
+            }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 15)
         .cardStyle(cornerRadius: 24)
         .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
+    }
+
+    /// "23/24", in red with a filled icon when one of them is down.
+    private func typeStat(_ label: String, _ image: String, _ items: [DeviceItem]) -> some View {
+        let isLoaded = viewModel.devicesState.value != nil
+        let isDown = items.downCount > 0
+        return HStack(spacing: 10) {
+            IconTile(systemImage: isDown ? "exclamationmark.triangle.fill" : image,
+                     color: isDown ? .healthCritical : isLoaded && items.deviceCount > 0 ? .healthGood : .statusNeutral)
+            StatText(value: isLoaded ? "\(items.upCount)/\(items.deviceCount)" : "\u{2013}", label: label, isBad: isDown)
+        }
     }
 
     // MARK: - Why
@@ -184,11 +202,11 @@ struct SiteDetailView: View {
             Text("Everything here").font(.headline).padding(.horizontal, 6)
             VStack(spacing: 0) {
                 PageLink(id: "site-\(site.id)-aps") { SiteDevicesView(title: "Access Points", viewModel: viewModel) { $0.accessPoints } } label: {
-                    summaryRow("Access Points", "wifi", upText(viewModel.accessPoints))
+                    summaryRow("Access Points", "wifi", upText(viewModel.accessPoints), isBad: viewModel.accessPoints.downCount > 0)
                 }
                 Divider().padding(.leading, 60)
                 PageLink(id: "site-\(site.id)-switches") { SiteDevicesView(title: "Switches", viewModel: viewModel) { $0.switches } } label: {
-                    summaryRow("Switches", "xserve", upText(viewModel.switches))
+                    summaryRow("Switches", "xserve", upText(viewModel.switches), isBad: viewModel.switches.downCount > 0)
                 }
                 Divider().padding(.leading, 60)
                 PageLink(id: "site-\(site.id)-clients") { ClientsView(apiClient: apiClient, fixedSite: site.name) } label: {
@@ -207,16 +225,18 @@ struct SiteDetailView: View {
     private func upText(_ items: [DeviceItem]) -> String {
         guard viewModel.devicesState.value != nil else { return "\u{2013}" }
         let total = items.deviceCount
-        return total == 0 ? "None" : "\(items.upCount) of \(total) up"
+        if total == 0 { return "None" }
+        let up = "\(items.upCount) of \(total) up"
+        return items.downCount > 0 ? "\(items.downCount) down, \(up)" : up
     }
 
-    private func summaryRow(_ title: String, _ image: String, _ detail: String) -> some View {
+    private func summaryRow(_ title: String, _ image: String, _ detail: String, isBad: Bool = false) -> some View {
         CardRow {
             HStack(spacing: 12) {
-                IconTile(systemImage: image, color: .brandAccent)
+                IconTile(systemImage: image, color: isBad ? .healthCritical : .brandAccent)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.body.weight(.semibold))
-                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                    Text(detail).font(.subheadline).foregroundStyle(isBad ? Color.healthCritical : Color.secondary)
                 }
                 Spacer(minLength: 0)
             }
