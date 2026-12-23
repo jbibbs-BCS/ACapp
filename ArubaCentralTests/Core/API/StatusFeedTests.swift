@@ -25,7 +25,9 @@ final class StatusFeedTests: XCTestCase {
             case "/network-monitoring/v1/sites-health":
                 json = #"{"items":[{"id":"1","siteName":"Oak","health":{"groups":[{"name":"Good","value":46}]},"clients":{"count":10}},{"id":"2","siteName":"Elm","health":{"groups":[{"name":"Good","value":97}]},"clients":{"count":5}},{"id":"3","siteName":"Test Equipment","health":{"groups":[{"name":"Good","value":1}]}}]}"#
             case "/network-notifications/v1/alerts/classification":
-                json = #"{"classificationData":[{"name":"Critical","count":2},{"name":"Info","count":9}]}"#
+                // One of the three critical alerts is at the hidden site.
+                let count = request.url?.query?.contains("siteId") == true ? 1 : 3
+                json = #"{"classificationData":[{"name":"Critical","count":\#(count)},{"name":"Info","count":9}]}"#
             case "/network-monitoring/v1/aps":
                 json = #"{"items":[{"status":"OFFLINE","siteName":"Oak"},{"status":"ONLINE","siteName":"Oak"},{"status":"OFFLINE","siteName":"Test Equipment"}],"next":null}"#
             default:

@@ -65,9 +65,6 @@ struct StatusSnapshot: Codable, Equatable {
         worst = Array(troubled.prefix(4))
         needAttention = troubled.count
     }
-
-    /// Sites kept out of the app's own Overview, lowercased.
-    static let hiddenSites: Set<String> = ["test equipment"]
 }
 
 /// The last snapshot, written by the app or the widget, whichever asked Central last.

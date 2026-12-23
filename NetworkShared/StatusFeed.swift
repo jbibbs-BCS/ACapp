@@ -17,20 +17,29 @@ final class StatusFeed {
 
     func fetch() async throws -> StatusSnapshot {
         let sites: SiteReply = try await get("/network-monitoring/v1/sites-health", ["limit": "1000", "offset": "0"])
-        let alerts: AlertReply = try await get("/network-notifications/v1/alerts/classification",
-                                               ["type": "severity", "filter": "status in ('Active', 'Deferred')"])
+        var critical = try await criticalAlerts(atSite: nil)
+        for site in sites.items where HiddenSites.contains(site.siteName) {
+            if let id = site.id { critical -= try await criticalAlerts(atSite: id) }
+        }
         let accessPoints = try await tallies("/network-monitoring/v1/aps")
         let switches = try await tallies("/network-monitoring/v1/switches")
-        let shown = sites.items.filter { !StatusSnapshot.hiddenSites.contains($0.siteName.lowercased()) }
+        let shown = sites.items.filter { !HiddenSites.contains($0.siteName) }
         let lines = shown.map { site in
             StatusSnapshot.SiteLine(name: site.siteName,
                                     healthPct: site.health?.groups.first { $0.name == "Good" }?.value ?? 0,
                                     accessPoints: accessPoints[site.siteName] ?? .init(),
                                     switches: switches[site.siteName] ?? .init())
         }
-        let critical = alerts.classificationData.first { $0.name.caseInsensitiveCompare("Critical") == .orderedSame }
         return StatusSnapshot(date: now(), sites: lines, clients: shown.reduce(0) { $0 + ($1.clients?.count ?? 0) },
-                              critical: critical?.count ?? 0)
+                              critical: max(0, critical))
+    }
+
+    private func criticalAlerts(atSite siteId: String?) async throws -> Int {
+        var filter = "status in ('Active', 'Deferred')"
+        if let siteId { filter += " and siteId eq '\(siteId.replacingOccurrences(of: "'", with: "''"))'" }
+        let reply: AlertReply = try await get("/network-notifications/v1/alerts/classification",
+                                              ["type": "severity", "filter": filter])
+        return reply.classificationData.first { $0.name.caseInsensitiveCompare("Critical") == .orderedSame }?.count ?? 0
     }
 
     /// Devices up and down at each site. Every page is read, up to a limit no real network reaches.
@@ -82,6 +91,7 @@ private struct SiteReply: Decodable {
     struct Health: Decodable { let groups: [Group] }
     struct Count: Decodable { let count: Int }
     struct Item: Decodable {
+        let id: String?
         let siteName: String
         let health: Health?
         let clients: Count?
