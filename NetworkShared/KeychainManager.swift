@@ -11,6 +11,8 @@ enum KeychainError: Error, Equatable {
 final class KeychainManager {
     static let shared = KeychainManager()
     private let service = "com.aruba.central"
+    /// Items live in the app group, so the widget can sign in too. Nothing outside this team's apps can.
+    private let group = AppGroup.id
 
     enum Key: String, CaseIterable {
         case clientId     = "clientId"
@@ -43,8 +45,29 @@ final class KeychainManager {
         // Keychain sync or device backups off this device.
         addQuery[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         addQuery[kSecValueData]      = data
-        let status = SecItemAdd(addQuery as CFDictionary, nil)
+        addQuery[kSecAttrAccessGroup] = group
+        var status = SecItemAdd(addQuery as CFDictionary, nil)
+        if status == errSecMissingEntitlement {
+            // Built without the app group: keep the app working, without the widget.
+            addQuery[kSecAttrAccessGroup] = nil
+            status = SecItemAdd(addQuery as CFDictionary, nil)
+        }
         guard status == errSecSuccess else { throw KeychainError.saveFailed(status) }
+    }
+
+    /// Moves items saved before there was a widget into the shared group.
+    func shareExistingItems() {
+        for key in Key.allCases {
+            let shared: [CFString: Any] = [
+                kSecClass:           kSecClassGenericPassword,
+                kSecAttrService:     service,
+                kSecAttrAccount:     key.rawValue,
+                kSecAttrAccessGroup: group
+            ]
+            guard SecItemCopyMatching(shared as CFDictionary, nil) == errSecItemNotFound,
+                  let value = try? retrieve(for: key) else { continue }
+            try? save(value, for: key)
+        }
     }
 
     func retrieve(for key: Key) throws -> String {

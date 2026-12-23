@@ -7,6 +7,8 @@ final class DashboardViewModel: ObservableObject {
     @Published private(set) var updatedAt: Date?
     @Published private var downBySite: [String: Int]?
     @Published private var criticalAlerts: Int?
+    /// For the widget. Set only when every number is fresh.
+    @Published private(set) var snapshot: StatusSnapshot?
 
     /// Nothing to show and the credentials are missing or refused.
     var needsCredentials: Bool {
@@ -21,7 +23,7 @@ final class DashboardViewModel: ObservableObject {
     private let now: () -> Date
 
     // Site names hidden from the dashboard (compared case-insensitively).
-    private let hiddenSiteNames: Set<String> = ["test equipment"]
+    private let hiddenSiteNames = StatusSnapshot.hiddenSites
 
     init(apiClient: CentralAPIClientProtocol, now: @escaping () -> Date = Date.init) {
         self.client = apiClient
@@ -52,9 +54,19 @@ final class DashboardViewModel: ObservableObject {
             sitesState.fail(.networkError, quietly: quietly)
             return
         }
-        async let down: Void = countDownDevices()
+        async let down = countDownDevices()
         async let critical: Void = countCriticalAlerts()
-        _ = await (down, critical)
+        let (hasFreshDown, _) = await (down, critical)
+        if hasFreshDown, client.savedCopyDate == nil { takeSnapshot() }
+    }
+
+    private func takeSnapshot() {
+        guard let sites = sitesState.value, let downBySite, let criticalAlerts else { return }
+        let lines = sites.map {
+            StatusSnapshot.SiteLine(name: $0.name, healthPct: $0.healthPct, down: downBySite[$0.name] ?? 0)
+        }
+        snapshot = StatusSnapshot(date: now(), sites: lines, clients: sites.reduce(0) { $0 + $1.clientCount },
+                                  critical: criticalAlerts)
     }
 
     /// Shows no number rather than an old one if this fails.
@@ -64,13 +76,15 @@ final class DashboardViewModel: ObservableObject {
     }
 
     /// Site health scores rate how well devices run, not whether they are online, so the number
-    /// down comes from the devices themselves. If that fails, the last known count stays.
-    private func countDownDevices() async {
+    /// down comes from the devices themselves. If that fails, the last known count stays and this
+    /// returns false.
+    private func countDownDevices() async -> Bool {
         async let aps = client.fetchAllAPs()
         async let switches = client.fetchAllSwitches()
-        guard let lists = try? await (aps, switches) else { return }
+        guard let lists = try? await (aps, switches) else { return false }
         let down = lists.0.filter { $0.status == .down }.compactMap(\.siteName)
             + lists.1.filter { $0.status == .down }.compactMap(\.siteName)
         downBySite = Dictionary(grouping: down, by: { $0 }).mapValues(\.count)
+        return true
     }
 }

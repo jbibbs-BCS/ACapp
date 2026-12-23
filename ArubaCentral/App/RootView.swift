@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 enum AppTab: Hashable {
     case overview, alerts, devices, clients, search
@@ -70,7 +71,11 @@ struct RootView: View {
                               if tab == .devices { deviceFilter = DeviceFilter(onlyDown: true) }
                               selectedTab = tab
                           },
-                          onSettingsTapped: { isShowingSettings = true })
+                          onSettingsTapped: { isShowingSettings = true },
+                          onSnapshot: { snapshot in
+                              StatusStore.save(snapshot)
+                              WidgetCenter.shared.reloadAllTimelines()
+                          })
                 .networkDestinations(apiClient: apiClient)
         }
     }

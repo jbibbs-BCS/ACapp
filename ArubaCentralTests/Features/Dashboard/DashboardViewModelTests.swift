@@ -133,6 +133,23 @@ final class DashboardViewModelTests: XCTestCase {
         XCTAssertEqual(sut.summary.down, 1, "Unknown devices and hidden sites don't count")
     }
 
+    func testSnapshotForTheWidgetNeedsEveryNumberFresh() async {
+        mockClient.sitesResult = .success([makeSite(id: "s1", name: "HQ", score: 40)])
+        mockClient.apsResult = .failure(.rateLimited)
+        await sut.load()
+        XCTAssertNil(sut.snapshot)
+
+        mockClient.apsResult = .success(.of([makeAP("AP1", .down, site: "HQ")]))
+        mockClient.savedCopyDate = Date()
+        await sut.load()
+        XCTAssertNil(sut.snapshot, "Saved copies are not news")
+
+        mockClient.savedCopyDate = nil
+        await sut.load()
+        XCTAssertEqual(sut.snapshot?.down, 1)
+        XCTAssertEqual(sut.snapshot?.worst.map(\.name), ["HQ"])
+    }
+
     func testDownCountIsUnknownWhenDevicesFail() async {
         mockClient.sitesResult = .success([makeSite(id: "s1", name: "HQ", score: 90)])
         mockClient.apsResult = .failure(.rateLimited)
