@@ -1,6 +1,7 @@
 import XCTest
 @testable import ArubaCentral
 
+@MainActor
 final class ModelDecodingTests: XCTestCase {
 
     private let decoder: JSONDecoder = {

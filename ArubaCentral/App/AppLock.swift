@@ -26,11 +26,11 @@ final class AppLock: ObservableObject {
     private var windows: [UIWindow] = []
 
     init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init, showsCover: Bool = true,
-         authenticate: @escaping () async -> Bool? = AppLock.askDevice) {
+         authenticate: (() async -> Bool?)? = nil) {
         self.defaults = defaults
         self.now = now
         self.showsCover = showsCover
-        self.authenticate = authenticate
+        self.authenticate = authenticate ?? { await AppLock.askDevice() }
         isEnabled = defaults.bool(forKey: Self.key)
     }
 

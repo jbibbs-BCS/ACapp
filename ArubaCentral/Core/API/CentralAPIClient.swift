@@ -40,10 +40,10 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     init(authManager: AuthTokenManager,
          session: URLSession = .shared,
          baseURL: URL? = nil,
-         usage: APIUsage = .shared,
+         usage: APIUsage? = nil,
          offline: OfflineStore? = nil,
          now: @escaping () -> Date = Date.init) {
-        self.usage = usage
+        self.usage = usage ?? .shared
         self.offline = offline
         self.now = now
         self.authManager = authManager

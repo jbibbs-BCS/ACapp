@@ -194,7 +194,13 @@ final class PreviewMockClient: CentralAPIClientProtocol {
     func disconnectClient(macAddress: String, fromAP serial: String) async throws {}
     func fetchPortPower(serial: String) async throws -> [PortPower] { [PortPower(port: "1/1/1", watts: 12.4)] }
     func fetchTrend(_ chart: TrendChart, from source: TrendSource, period: TrendPeriod) async throws -> Trend {
-        let points = (0..<24).map { TrendPoint(date: Date().addingTimeInterval(Double($0 - 24) * 450), value: Double(20 + ($0 * 7) % 30)) }
+        let start = Date().addingTimeInterval(-10_800)
+        var points: [TrendPoint] = []
+        for step in 0..<24 {
+            let minutes = Double(step) * 7.5
+            let value = 20 + (step * 7) % 30
+            points.append(TrendPoint(date: start.addingTimeInterval(minutes * 60), value: Double(value)))
+        }
         return Trend(unit: .count, series: [TrendSeries(name: "Sample", points: points)])
     }
     func forgetEverything() {}
