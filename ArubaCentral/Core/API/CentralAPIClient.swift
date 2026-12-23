@@ -413,6 +413,14 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     // MARK: - Sites
 
     func fetchSiteHealth() async throws -> [Site] {
+        try await fetchEverySite().filter { !HiddenSites.contains($0.name) }
+    }
+
+    private func hiddenSiteIds() async -> [String] {
+        ((try? await fetchEverySite()) ?? []).filter { HiddenSites.contains($0.name) }.map(\.id)
+    }
+
+    private func fetchEverySite() async throws -> [Site] {
         let request = try await buildRequest(
             path: "/network-monitoring/v1/sites-health",
             queryItems: [
@@ -435,7 +443,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         if !filters.isEmpty { queryItems.append(.init(name: "filter", value: filters.joined(separator: " and "))) }
         let request = try await buildRequest(path: "/network-monitoring/v1/aps", queryItems: queryItems)
         let response: APListResponse = try await perform(request, maxAge: MaxAge.lists, keepsCopy: true)
-        return PaginatedResponse(items: response.items, total: nil, next: response.next)
+        return PaginatedResponse(items: response.items.filter { !HiddenSites.contains($0.siteName) }, total: nil, next: response.next)
     }
 
     func fetchAPDetail(serial: String) async throws -> AccessPoint {
@@ -486,7 +494,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         if !filters.isEmpty { queryItems.append(.init(name: "filter", value: filters.joined(separator: " and "))) }
         let request = try await buildRequest(path: "/network-monitoring/v1/switches", queryItems: queryItems)
         let response: SwitchListResponse = try await perform(request, maxAge: MaxAge.lists, keepsCopy: true)
-        return PaginatedResponse(items: response.items, total: nil, next: response.next)
+        return PaginatedResponse(items: response.items.filter { !HiddenSites.contains($0.siteName) }, total: nil, next: response.next)
     }
 
     func fetchSwitchDetail(serial: String) async throws -> CentralSwitch {
@@ -587,14 +595,17 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         let response: ClientListResponse = try await perform(request, maxAge: MaxAge.lists)
 
         return PaginatedResponse(
-            items: response.items,
+            items: response.items.filter { !HiddenSites.contains($0.siteName) },
             total: response.total,
             next: response.next
         )
     }
 
     func fetchClientDetail(macAddress: String) async throws -> CentralClient {
-        try await perform(try await clientRequest(macAddress: macAddress), maxAge: MaxAge.status)
+        let client: CentralClient = try await perform(try await clientRequest(macAddress: macAddress), maxAge: MaxAge.status)
+        // As if Central didn't know it.
+        guard !HiddenSites.contains(client.siteName) else { throw APIError.serverError(404) }
+        return client
     }
 
     func fetchClientRecord(macAddress: String) async throws -> ClientRecord {
@@ -619,8 +630,21 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
 
     // MARK: - Alerts
 
+    /// Alerts don't say which site they belong to, so those of a hidden site are asked for and taken
+    /// out. If that question fails they stay in: better one alert too many than a real one missing.
     func fetchAlerts(limit: Int = 100, next: String? = nil,
                      siteId: String? = nil) async throws -> PaginatedResponse<CentralAlert> {
+        guard siteId == nil else { return try await fetchAlertPage(limit: limit, next: next, siteId: siteId) }
+        var hidden: Set<String> = []
+        for id in await hiddenSiteIds() {
+            let page = try? await fetchAlertPage(limit: 100, next: nil, siteId: id)
+            hidden.formUnion(page?.items.map(\.id) ?? [])
+        }
+        let page = try await fetchAlertPage(limit: limit, next: next, siteId: nil)
+        return PaginatedResponse(items: page.items.filter { !hidden.contains($0.id) }, total: nil, next: page.next)
+    }
+
+    private func fetchAlertPage(limit: Int, next: String?, siteId: String?) async throws -> PaginatedResponse<CentralAlert> {
         var filter = Self.openAlerts
         if let siteId { filter += " and siteId eq '\(odataEscaped(siteId))'" }
         // Central lists cleared alerts too. Unfiltered, a page of recent cleared ones hides open alerts.
@@ -639,9 +663,17 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     /// The site summary has a critical count too, but it rates alerts differently from the list:
     /// one it called critical was listed as Info.
     func fetchCriticalAlertCount() async throws -> Int {
+        var hidden = 0
+        for id in await hiddenSiteIds() { hidden += (try? await criticalAlerts(atSite: id)) ?? 0 }
+        return max(0, try await criticalAlerts(atSite: nil) - hidden)
+    }
+
+    private func criticalAlerts(atSite siteId: String?) async throws -> Int {
+        var filter = Self.openAlerts
+        if let siteId { filter += " and siteId eq '\(odataEscaped(siteId))'" }
         let request = try await buildRequest(path: "/network-notifications/v1/alerts/classification", queryItems: [
             .init(name: "type", value: "severity"),
-            .init(name: "filter", value: Self.openAlerts)
+            .init(name: "filter", value: filter)
         ])
         let response: AlertCountsResponse = try await perform(request, maxAge: MaxAge.status, keepsCopy: true)
         // Central leaves out severities with no alerts.

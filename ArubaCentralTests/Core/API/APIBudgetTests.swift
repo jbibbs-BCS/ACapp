@@ -75,7 +75,7 @@ final class APIBudgetTests: XCTestCase {
         try await sut.clearAlert(key: "k", reason: .resolved)
         MockURLProtocol.respondWith(statusCode: 200, json: #"{"items":[],"next":null}"#)
         _ = try await sut.fetchAlerts()
-        XCTAssertEqual(usage.calls, 3)
+        XCTAssertEqual(usage.callsByKind["Alerts"], 3)
     }
 
     func testRateLimitIsRetriedOnlyOnce() async {
@@ -91,7 +91,7 @@ final class APIBudgetTests: XCTestCase {
         _ = try await sut.fetchAllAPs()
         _ = try await sut.fetchSwitchInterfaces(serial: "SECRET1")
         _ = try await sut.fetchAlerts()
-        XCTAssertEqual(usage.callsByKind, ["Access point list": 1, "Switch pages": 1, "Alerts": 1])
+        XCTAssertEqual(usage.callsByKind, ["Access point list": 1, "Switch pages": 1, "Site health": 1, "Alerts": 1])
         usage.reset()
         XCTAssertEqual(usage.calls, 0)
         XCTAssertTrue(usage.callsByKind.isEmpty)
@@ -126,6 +126,40 @@ final class APIBudgetTests: XCTestCase {
             _ = try await client.fetchAllAPs()
             XCTFail("Expected throw")
         } catch { XCTAssertEqual(error as? APIError, .networkError) }
+    }
+
+    func testNothingFromAHiddenSiteIsShown() async throws {
+        MockURLProtocol.requestHandler = { request in
+            let url = request.url!
+            let filter = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "filter" }?.value ?? ""
+            let isHidden = filter.contains("siteId eq '9'")
+            let json: String
+            switch url.path {
+            case "/network-monitoring/v1/sites-health":
+                let rest = #""health":{"groups":[{"name":"Good","value":90}]}"#
+                json = #"{"items":[{"id":"1","siteName":"HQ",\#(rest)},{"id":"9","siteName":"Test Equipment",\#(rest)}]}"#
+            case "/network-notifications/v1/alerts":
+                let lab = #"{"id":"lab","name":"Down","severity":"Critical","status":"Active"}"#
+                json = isHidden ? #"{"items":[\#(lab)]}"# : #"{"items":[{"id":"real","name":"Down","severity":"Critical","status":"Active"},\#(lab)]}"#
+            case "/network-notifications/v1/alerts/classification":
+                json = #"{"classificationData":[{"name":"Critical","count":\#(isHidden ? 1 : 2)}]}"#
+            case "/network-monitoring/v1/aps":
+                json = #"{"items":[{"serialNumber":"A","deviceName":"A","siteName":"HQ"},{"serialNumber":"B","deviceName":"B","siteName":"TEST EQUIPMENT"}]}"#
+            default:
+                json = #"{"items":[{"macAddress":"aa","siteName":"Test Equipment"},{"macAddress":"bb"}]}"#
+            }
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+        }
+        let sites = try await sut.fetchSiteHealth()
+        let aps = try await sut.fetchAllAPs()
+        let clients = try await sut.fetchAllClients()
+        let alerts = try await sut.fetchAlerts()
+        let critical = try await sut.fetchCriticalAlertCount()
+        XCTAssertEqual(sites.map(\.name), ["HQ"])
+        XCTAssertEqual(aps.map(\.serial), ["A"])
+        XCTAssertEqual(clients.map(\.macAddress), ["bb"], "A client with no site is still shown")
+        XCTAssertEqual(alerts.items.map(\.id), ["real"])
+        XCTAssertEqual(critical, 1)
     }
 
     func testReadsWhatIsLeftForTheAccount() async throws {

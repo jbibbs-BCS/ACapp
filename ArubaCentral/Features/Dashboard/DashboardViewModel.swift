@@ -24,9 +24,6 @@ final class DashboardViewModel: ObservableObject {
     private let client: CentralAPIClientProtocol
     private let now: () -> Date
 
-    // Site names hidden from the dashboard (compared case-insensitively).
-    private let hiddenSiteNames = StatusSnapshot.hiddenSites
-
     init(apiClient: CentralAPIClientProtocol, now: @escaping () -> Date = Date.init) {
         self.client = apiClient
         self.now = now
@@ -47,7 +44,7 @@ final class DashboardViewModel: ObservableObject {
     private func fetch(quietly: Bool) async {
         do {
             let sites = try await client.fetchSiteHealth()
-            sitesState = .loaded(sites.filter { !hiddenSiteNames.contains($0.name.lowercased()) })
+            sitesState = .loaded(sites.filter { !HiddenSites.contains($0.name) })
             updatedAt = client.savedCopyDate ?? now()
         } catch let error as APIError {
             sitesState.fail(error, quietly: quietly)
