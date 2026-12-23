@@ -79,6 +79,7 @@ private extension SwitchDetailView {
                 Button("Ping", systemImage: "dot.radiowaves.right") { testKind = .ping }
                 Button("Traceroute", systemImage: "point.topleft.down.to.point.bottomright.curvepath") { testKind = .traceroute }
                 Button("Blink Locator Light", systemImage: "light.beacon.max") { isConfirmingLocate = true }
+                Button("Copy Diagnostics", systemImage: "doc.on.clipboard") { Task { await viewModel.copyReport() } }
             }
         }
     }

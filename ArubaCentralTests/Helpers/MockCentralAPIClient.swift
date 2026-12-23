@@ -214,6 +214,7 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     func fetchTrend(_ chart: TrendChart, from source: TrendSource, period: TrendPeriod) async throws -> Trend {
         Trend(unit: .count, series: [])
     }
+    func switchReport(for sw: CentralSwitch, port: String?) async -> String { "report" }
     func forgetEverything() { forgetCallCount += 1 }
 
     func expireCache(containing fragment: String?) { expiredFragments.append(fragment) }

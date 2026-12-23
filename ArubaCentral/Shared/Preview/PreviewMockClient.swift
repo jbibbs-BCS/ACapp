@@ -203,6 +203,7 @@ final class PreviewMockClient: CentralAPIClientProtocol {
         }
         return Trend(unit: .count, series: [TrendSeries(name: "Sample", points: points)])
     }
+    func switchReport(for sw: CentralSwitch, port: String?) async -> String { "" }
     func forgetEverything() {}
     var savedCopyDate: Date? { nil }
     func expireCache(containing fragment: String?) {}

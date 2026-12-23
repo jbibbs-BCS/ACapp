@@ -18,6 +18,8 @@ protocol CentralAPIClientProtocol: AnyObject {
     func fetchSwitchVLANs(serial: String) async throws -> [VLAN]
     func fetchPortPower(serial: String) async throws -> [PortPower]
     func fetchTrend(_ chart: TrendChart, from source: TrendSource, period: TrendPeriod) async throws -> Trend
+    /// What Central answers about a switch's power and trends, asked several ways, as text to share.
+    func switchReport(for sw: CentralSwitch, port: String?) async -> String
     func fetchStackMembers(serial: String) async throws -> [StackMember]
 
     // Clients
