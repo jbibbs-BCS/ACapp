@@ -58,6 +58,17 @@ final class TrendTests: XCTestCase {
         XCTAssertNil(port.errorReason)
     }
 
+    func testAOSSwitchReplies() throws {
+        let power = try JSONDecoder().decode([PortPower].self, from: Data(#"[{"id":"x","interfaceId":"SW1:2/8","powerDeniedCount":0,"powerDrawnInWatts":6}]"#.utf8))
+        XCTAssertEqual(PortPower.byPort(power)["2/8"]?.watts, 6)
+
+        let reply = try decode(#"{"response":{"keys":["rxBytes","txBytes","inErrors","outErrors","inDiscards","inCrcErrors"],"samples":[{"data":["10","20","1","2","4","1"],"timestamp":1797910200000}]}}"#)
+        let port = TrendSource.port(switchId: "S", port: "2/8")
+        XCTAssertEqual(reply.trend(for: .traffic, from: port).latest("Received"), 10)
+        XCTAssertEqual(reply.trend(for: .errors, from: port).latest("Errors"), 3, "CRC errors are one kind of input error, not extra ones")
+        XCTAssertEqual(reply.trend(for: .errors, from: port).latest("Discards"), 4)
+    }
+
     func testPortPowerKeepsTheNewestReading() throws {
         let json = #"[{"name":"SW1:1/1/7","powerDrawnInWatts":"5.0","timestamp":2},{"name":"1/1/7","powerDrawnInWatts":3,"timestamp":1}]"#
         let readings = try JSONDecoder().decode([PortPower].self, from: Data(json.utf8))

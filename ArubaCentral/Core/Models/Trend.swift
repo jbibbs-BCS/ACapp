@@ -181,7 +181,7 @@ struct TrendReply: Decodable {
             ]))
         case .errors:
             return Trend(unit: .count, series: present([
-                line("Errors", combine: { $0.reduce(0, +) }) { $0.lowercased().contains("error") },
+                line("Errors", combine: { $0.reduce(0, +) }) { ["inerrors", "outerrors"].contains($0.lowercased()) },
                 line("Discards", combine: { $0.reduce(0, +) }) { $0.lowercased().contains("discard") },
                 line("Collisions", combine: { $0.reduce(0, +) }) { $0.lowercased().contains("collision") },
             ]))

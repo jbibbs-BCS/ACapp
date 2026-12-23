@@ -25,7 +25,7 @@ enum ReplyShape {
     static func ports(_ items: [[String: Any]]) -> String {
         var counts: [String: Int] = [:]
         for item in items {
-            let name = SwitchInterface.plainPort(item["name"] as? String ?? "?")
+            let name = SwitchInterface.plainPort((item["interfaceId"] ?? item["name"]) as? String ?? "?")
             let prefix = name.split(separator: "/").dropLast().joined(separator: "/")
             counts[prefix.isEmpty ? "plain numbers" : prefix, default: 0] += 1
         }

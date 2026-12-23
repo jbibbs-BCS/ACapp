@@ -31,11 +31,13 @@ struct PortPower: Decodable, Equatable {
         self.timestamp = timestamp
     }
 
-    private enum CodingKeys: String, CodingKey { case name, powerDrawnInWatts, powerDeniedCount, timestamp }
+    private enum CodingKeys: String, CodingKey { case name, interfaceId, powerDrawnInWatts, powerDeniedCount, timestamp }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        port = SwitchInterface.plainPort((try? c.decode(String.self, forKey: .name)) ?? "")
+        // Documented as "name"; sent as "interfaceId".
+        let name = (try? c.decode(String.self, forKey: .interfaceId)) ?? (try? c.decode(String.self, forKey: .name))
+        port = SwitchInterface.plainPort(name ?? "")
         watts = (try? c.decode(LooseNumber.self, forKey: .powerDrawnInWatts))?.value ?? 0
         deniedCount = Int((try? c.decode(LooseNumber.self, forKey: .powerDeniedCount))?.value ?? 0)
         timestamp = (try? c.decode(LooseNumber.self, forKey: .timestamp))?.value ?? 0
