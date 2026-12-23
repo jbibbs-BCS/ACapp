@@ -546,8 +546,13 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
             queryItems.append(.init(name: "interface-id", value: port))
         }
         let request = try await buildRequest(path: "/network-monitoring/v1" + path, queryItems: queryItems)
-        let reply: TrendReply = try await perform(request, maxAge: 300)
-        return reply.trend(for: chart, from: source)
+        do {
+            let reply: TrendReply = try await perform(request, maxAge: 300)
+            return reply.trend(for: chart, from: source)
+        } catch APIError.serverError(404) where path.hasSuffix("/interface-trends") {
+            // Central answers this way for some switches however it is asked.
+            throw APIError.actionFailed("Central doesn\u{2019}t offer traffic and error history for this switch.")
+        }
     }
 
     func fetchStackMembers(serial: String) async throws -> [StackMember] {
@@ -679,22 +684,23 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         for (label, id) in ids {
             guard let path = try? pathSegment(id) else { continue }
             let (code, body) = await reply("/network-monitoring/v1/switches/\(path)/interface-poe", [:])
-            let items = body?["items"] as? [[String: Any]] ?? []
-            lines.append("PoE by \(label): HTTP \(code), total \(body?["total"] ?? "?"), \(items.count) items: \(ReplyShape.ports(items))")
+            let inner = body?["response"] as? [String: Any]
+            let items = (inner?["items"] ?? body?["response"] ?? body?["items"]) as? [[String: Any]] ?? []
+            lines.append("PoE by \(label): HTTP \(code) \(ReplyShape.describe(body)) ports: \(ReplyShape.ports(items))")
         }
 
         let siteId = (try? await fetchSiteHealth())?.first { $0.name == sw.siteName }?.id
         let end = Date(timeIntervalSince1970: (now().timeIntervalSince1970 / 300).rounded(.down) * 300)
         let start = end.addingTimeInterval(-86_400)
         let filter = "timestamp gt \(start.formatted(.iso8601)) and timestamp lt \(end.formatted(.iso8601))"
-        var hardware: [(label: String, query: [String: String])] = [
-            (label: "plain", query: [:]), (label: "24 h", query: ["filter": filter]),
-        ]
-        if let siteId { hardware.append((label: "24 h + site", query: ["filter": filter, "site-id": siteId])) }
+        let hardware: [(label: String, query: [String: String])] = [(label: "24 h", query: ["filter": filter])]
         var interfaces = hardware
+        interfaces.append((label: "uplink", query: ["uplink": "true", "filter": filter]))
         if let port {
-            interfaces.append((label: "port", query: ["interface-id": port]))
-            if let siteId { interfaces.append((label: "port + site", query: ["interface-id": port, "site-id": siteId])) }
+            interfaces.append((label: "port + 24 h", query: ["interface-id": port, "filter": filter]))
+            if let siteId {
+                interfaces.append((label: "port + 24 h + site", query: ["interface-id": port, "filter": filter, "site-id": siteId]))
+            }
         }
         for (label, id) in trendIds {
             guard let path = try? pathSegment(id) else { continue }
@@ -1002,7 +1008,23 @@ private struct DeferAlertsBody: Encodable {
     let keys: [String]
     let deferUntil: String
 }
-private struct PortPowerResponse: Decodable { let items: [PortPower] }
+private struct PortPowerResponse: Decodable {
+    let items: [PortPower]
+
+    private enum CodingKeys: String, CodingKey { case items, response }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // Switch replies can be wrapped in "response", which HPE's documentation doesn't show.
+        if let inner = try? c.nestedContainer(keyedBy: CodingKeys.self, forKey: .response) {
+            items = try inner.decode([PortPower].self, forKey: .items)
+        } else if let list = try? c.decode([PortPower].self, forKey: .response) {
+            items = list
+        } else {
+            items = try c.decode([PortPower].self, forKey: .items)
+        }
+    }
+}
 private struct EventListResponse: Decodable { let events: [NetworkEvent] }
 private struct RoamListResponse: Decodable { let items: [ClientRoam] }
 private struct ErrorBody: Decodable { let message: String? }

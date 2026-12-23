@@ -74,6 +74,8 @@ enum TrendUnit {
 struct Trend: Equatable {
     let unit: TrendUnit
     let series: [TrendSeries]
+
+    func latest(_ name: String) -> Double? { series.first { $0.name == name }?.points.last?.value }
 }
 
 /// Trend replies come in three shapes with the same content: names, and rows of numbers with a time.
@@ -86,7 +88,7 @@ struct TrendReply: Decodable {
     /// One table, or one for each member of a stack.
     let tables: [Table]
 
-    private enum CodingKeys: String, CodingKey { case keys, samples, graph, switchMetrics }
+    private enum CodingKeys: String, CodingKey { case keys, samples, graph, switchMetrics, response }
 
     private struct Graph: Decodable {
         let keys: [String]?
@@ -131,7 +133,9 @@ struct TrendReply: Decodable {
     }
 
     init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var c = try decoder.container(keyedBy: CodingKeys.self)
+        // Switches wrap the whole reply in "response", which HPE's documentation doesn't show.
+        if let inner = try? c.nestedContainer(keyedBy: CodingKeys.self, forKey: .response) { c = inner }
         let keys = try? c.decode([String].self, forKey: .keys)
         if let graph = try? c.decode(Graph.self, forKey: .graph) {
             tables = [Self.table(graph.keys ?? keys, graph.samples)]
@@ -185,17 +189,28 @@ struct TrendReply: Decodable {
 
     private func present(_ lines: [TrendSeries]) -> [TrendSeries] { lines.filter { !$0.points.isEmpty } }
 
+    /// Central samples every five minutes, but stack members don't report at the same second.
+    private static func slot(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 300).rounded(.down) * 300)
+    }
+
     /// Every matching column of every table, joined where the times agree.
     private func line(_ name: String, combine: ([Double]) -> Double, matching: (String) -> Bool) -> TrendSeries {
         var values: [Date: [Double]] = [:]
         for table in tables {
-            let columns = table.keys.indices.filter { matching(table.keys[$0]) }
-            for row in table.rows {
-                for column in columns where column < row.values.count {
-                    if let value = row.values[column] { values[row.date, default: []].append(value) }
+            for column in table.keys.indices where matching(table.keys[column]) {
+                var readings: [Date: [Double]] = [:]
+                for row in table.rows where column < row.values.count {
+                    if let value = row.values[column] { readings[Self.slot(row.date), default: []].append(value) }
+                }
+                for (date, found) in readings {
+                    values[date, default: []].append(found.reduce(0, +) / Double(found.count))
                 }
             }
         }
+        // The newest slot may still be waiting for a member, which would look like a sudden drop.
+        let sources = values.values.map(\.count).max() ?? 0
+        if values.count > 1, let newest = values.keys.max(), (values[newest]?.count ?? 0) < sources { values[newest] = nil }
         let points = values.map { TrendPoint(date: $0.key, value: combine($0.value)) }.sorted { $0.date < $1.date }
         return TrendSeries(name: name, points: points)
     }

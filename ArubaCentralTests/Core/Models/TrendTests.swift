@@ -22,6 +22,17 @@ final class TrendTests: XCTestCase {
         XCTAssertEqual(reply.trend(for: .power, from: stack).series.map { $0.points.map(\.value) }, [[150]])
     }
 
+    func testWrappedStackReplyWithMembersSecondsApart() throws {
+        let reply = try decode(#"""
+        {"response":{"keys":["poeAvailable","poeConsumption"],"switchMetrics":[
+          {"switchRole":"Conductor","samples":[{"data":[740,100],"timestamp":1764592200000},{"data":[740,110],"timestamp":1764592500000}]},
+          {"switchRole":"Member","samples":[{"data":[740,60],"timestamp":1764592215000}]}]}}
+        """#)
+        let trend = reply.trend(for: .power, from: .networkSwitch(id: "S1"))
+        XCTAssertEqual(trend.latest("In use"), 160, "The newest slot lacks a member, so it isn't shown as a drop")
+        XCTAssertEqual(trend.latest("Available"), 1_480)
+    }
+
     func testClientShapeDropsEmptyKinds() throws {
         let reply = try decode(#"{"keys":["Wired","Wireless","Remote"],"samples":[{"data":[2,4,0],"ts":"2025-08-29T03:45:00Z"}]}"#)
         XCTAssertEqual(reply.trend(for: .clients, from: .site(id: "1")).series.map(\.name), ["Wired", "Wireless"])

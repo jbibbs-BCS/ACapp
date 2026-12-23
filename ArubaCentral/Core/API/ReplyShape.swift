@@ -8,7 +8,7 @@ enum ReplyShape {
     static func describe(_ value: Any?, field: String = "", depth: Int = 0) -> String {
         if value == nil || value is NSNull { return "null" }
         if let object = value as? [String: Any] {
-            guard depth < 5 else { return "{\u{2026}}" }
+            guard depth < 7 else { return "{\u{2026}}" }
             let fields = object.keys.sorted().map { "\($0): \(describe(object[$0], field: $0, depth: depth + 1))" }
             return "{" + fields.joined(separator: ", ") + "}"
         }
