@@ -2,21 +2,10 @@ import SwiftUI
 
 struct AlertsView: View {
     @ObservedObject var viewModel: AlertsViewModel
-    /// Sites where the Overview counts critical alerts, to notice when this list disagrees.
-    var criticalSites: [Site] = []
-    var apiClient: CentralAPIClientProtocol?
 
     var body: some View {
-        NavigationStack {
-            AlertList(viewModel: viewModel, expected: criticalSites.reduce(0) { $0 + $1.criticalAlertCount },
-                      expectedSeverity: .critical, report: report)
-        }
-        .task { await viewModel.load() }
-    }
-
-    private var report: (() async -> String)? {
-        guard let apiClient, let site = criticalSites.first else { return nil }
-        return { await apiClient.alertReport(siteId: site.id) }
+        NavigationStack { AlertList(viewModel: viewModel) }
+            .task { await viewModel.load() }
     }
 }
 
@@ -33,7 +22,7 @@ struct SiteAlertsView: View {
     }
 
     var body: some View {
-        AlertList(viewModel: viewModel, expected: site.alertCount, expectedSeverity: nil,
+        AlertList(viewModel: viewModel, expected: site.alertCount,
                   report: { await apiClient.alertReport(siteId: site.id) })
             .navigationBarTitleDisplayMode(.inline)
             .task { await viewModel.load() }
@@ -42,10 +31,9 @@ struct SiteAlertsView: View {
 
 private struct AlertList: View {
     @ObservedObject var viewModel: AlertsViewModel
-    /// How many alerts Central's site summary counts, of one severity or of all.
-    let expected: Int
-    let expectedSeverity: AlertSeverity?
-    let report: (() async -> String)?
+    /// How many alerts Central's site summary counts, to notice when the list falls short.
+    var expected = 0
+    var report: (() async -> String)?
 
     @State private var reportState = ReportState.idle
     private enum ReportState { case idle, working, copied }
@@ -85,7 +73,7 @@ private struct AlertList: View {
 
     private func alertList(_ openAlerts: [CentralAlert]) -> some View {
         let shown = severityFilter.map { severity in openAlerts.filter { $0.severity == severity } } ?? openAlerts
-        let missing = severityFilter == nil ? viewModel.missingCount(expected: expected, severity: expectedSeverity) : 0
+        let missing = severityFilter == nil ? viewModel.missingCount(expected: expected) : 0
         return List {
             if missing > 0 { mismatchSection }
             ForEach(AlertSeverity.byImportance, id: \.self) { severity in
@@ -159,8 +147,7 @@ private struct AlertList: View {
     }
 
     private var mismatchText: String {
-        let kind = expectedSeverity.map { "\($0.rawValue.lowercased()) " } ?? ""
-        return "Its site summary counts \(expected) \(kind)alert\(expected == 1 ? "" : "s"), more than it lists as open. "
+        "Its site summary counts \(expected) alert\(expected == 1 ? "" : "s"), more than it lists as open. "
             + "Check Central before assuming all is well."
     }
 

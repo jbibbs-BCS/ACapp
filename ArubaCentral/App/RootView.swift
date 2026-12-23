@@ -18,14 +18,13 @@ struct RootView: View {
     @State private var selectedClient: CentralClient?
     @State private var selectedDevice: SearchResult?
     @State private var deviceFilter = DeviceFilter()
-    @State private var criticalSites: [Site] = []
 
     var body: some View {
         ZStack(alignment: .top) {
             TabView(selection: $selectedTab) {
                 Tab("Overview", systemImage: "square.grid.2x2", value: AppTab.overview) { overviewTab }
                 Tab("Alerts", systemImage: "bell", value: AppTab.alerts) {
-                    AlertsView(viewModel: alertsViewModel, criticalSites: criticalSites, apiClient: apiClient)
+                    AlertsView(viewModel: alertsViewModel)
                 }
                 .badge(alertsViewModel.unacknowledgedCount)
                 Tab("Devices", systemImage: "wifi", value: AppTab.devices) { devicesTab }
@@ -65,11 +64,7 @@ struct RootView: View {
                               if tab == .devices { deviceFilter = DeviceFilter(onlyDown: true) }
                               selectedTab = tab
                           },
-                          onSettingsTapped: { isShowingSettings = true },
-                          onSitesUpdated: { sites in
-                              criticalSites = sites.filter { $0.criticalAlertCount > 0 }
-                              alertsViewModel.siteSummaryUpdated()
-                          })
+                          onSettingsTapped: { isShowingSettings = true })
                 .networkDestinations(apiClient: apiClient)
         }
     }

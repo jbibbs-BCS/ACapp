@@ -82,7 +82,7 @@ struct SiteMapPane: View {
             HStack {
                 StatText(value: item.entry.down.map(String.init) ?? "\u{2013}", label: "Down",
                          isBad: (item.entry.down ?? 0) > 0)
-                StatText(value: "\(site.alertCount)", label: "Alerts", isBad: site.criticalAlertCount > 0)
+                StatText(value: "\(site.alertCount)", label: "Alerts")
                 StatText(value: site.clientCount.formatted(), label: "Clients")
             }
             HStack(spacing: 10) {

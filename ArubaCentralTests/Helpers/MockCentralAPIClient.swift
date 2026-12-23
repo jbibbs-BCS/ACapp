@@ -25,6 +25,7 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var queuedClientsResults: [Result<PaginatedResponse<CentralClient>, APIError>] = []
     var clientDetailResult:  Result<CentralClient, APIError>                     = .failure(.networkError)
     var alertsResult:        Result<PaginatedResponse<CentralAlert>, APIError>   = .success(.empty())
+    var criticalAlertsResult: Result<Int, APIError> = .success(0)
     var clearAlertError:     APIError?                                           = nil
     var rebootError:         APIError?                                           = nil
     var blinkError:          APIError?                                           = nil
@@ -142,6 +143,8 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
         fetchAlertsCallCount += 1
         return try alertsResult.get()
     }
+
+    func fetchCriticalAlertCount() async throws -> Int { try criticalAlertsResult.get() }
 
     func alertReport(siteId: String) async -> String { "report for \(siteId)" }
 

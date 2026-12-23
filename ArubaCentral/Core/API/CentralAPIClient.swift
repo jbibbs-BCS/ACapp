@@ -250,6 +250,14 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         let next: String?
     }
 
+    private struct AlertCountsResponse: Decodable {
+        struct Group: Decodable {
+            let name: String
+            let count: Int
+        }
+        let classificationData: [Group]
+    }
+
     private struct RadioListResponse: Decodable {
         let items: [Radio]
     }
@@ -459,7 +467,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
 
     func fetchAlerts(limit: Int = 100, next: String? = nil,
                      siteId: String? = nil) async throws -> PaginatedResponse<CentralAlert> {
-        var filter = "status in ('Active', 'Deferred')"
+        var filter = Self.openAlerts
         if let siteId { filter += " and siteId eq '\(odataEscaped(siteId))'" }
         // Central lists cleared alerts too. Unfiltered, a page of recent cleared ones hides open alerts.
         var queryItems: [URLQueryItem] = [
@@ -472,9 +480,23 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         return PaginatedResponse(items: response.items, total: nil, next: response.next)
     }
 
+    private static let openAlerts = "status in ('Active', 'Deferred')"
+
+    /// The site summary has a critical count too, but it rates alerts differently from the list:
+    /// one it called critical was listed as Info.
+    func fetchCriticalAlertCount() async throws -> Int {
+        let request = try await buildRequest(path: "/network-notifications/v1/alerts/classification", queryItems: [
+            .init(name: "type", value: "severity"),
+            .init(name: "filter", value: Self.openAlerts)
+        ])
+        let response: AlertCountsResponse = try await perform(request)
+        // Central leaves out severities with no alerts.
+        return response.classificationData.first { AlertSeverity(central: $0.name) == .critical }?.count ?? 0
+    }
+
     func alertReport(siteId: String) async -> String {
         let site = "siteId eq '\(odataEscaped(siteId))'"
-        let open = "status in ('Active', 'Deferred')"
+        let open = Self.openAlerts
         let alerts = "/network-notifications/v1/alerts"
         let counts = alerts + "/classification"
         let questions: [(String, String, [String: String])] = [

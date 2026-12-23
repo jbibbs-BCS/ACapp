@@ -8,19 +8,15 @@ struct DashboardView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     let onSelectTab: (AppTab) -> Void
     let onSettingsTapped: () -> Void
-    /// Called with every site each time Central's site summary is read.
-    let onSitesUpdated: ([Site]) -> Void
     /// Changes when settings close, so new credentials take effect right away.
     private let reloadToken: Int
 
     init(client: CentralAPIClientProtocol,
          reloadToken: Int = 0,
          onSelectTab: @escaping (AppTab) -> Void = { _ in },
-         onSettingsTapped: @escaping () -> Void = {},
-         onSitesUpdated: @escaping ([Site]) -> Void = { _ in }) {
+         onSettingsTapped: @escaping () -> Void = {}) {
         self.onSelectTab = onSelectTab
         self.onSettingsTapped = onSettingsTapped
-        self.onSitesUpdated = onSitesUpdated
         self.reloadToken = reloadToken
         _viewModel = StateObject(wrappedValue: DashboardViewModel(apiClient: client))
     }
@@ -52,7 +48,6 @@ struct DashboardView: View {
             }
         }
         .task(id: reloadToken) { await viewModel.load() }
-        .onChange(of: viewModel.updatedAt) { onSitesUpdated(viewModel.sitesState.value ?? []) }
     }
 
     private var credentialsPrompt: some View {
@@ -174,7 +169,8 @@ struct DashboardView: View {
             }
             Divider()
             HStack(spacing: 12) {
-                statButton("\(summary.criticalAlerts)", "Critical alerts", isBad: summary.criticalAlerts > 0, tab: .alerts)
+                statButton(summary.criticalAlerts.map(String.init) ?? "\u{2013}", "Critical alerts",
+                           isBad: (summary.criticalAlerts ?? 0) > 0, tab: .alerts)
                 statButton(summary.down.map(String.init) ?? "\u{2013}", "Devices down",
                            isBad: (summary.down ?? 0) > 0, tab: .devices)
                 statButton(summary.clients.formatted(), "Clients", isBad: false, tab: .clients)

@@ -102,7 +102,7 @@ struct SiteDetailView: View {
             StatText(value: viewModel.downCount.map(String.init) ?? "\u{2013}", label: "Down", isBad: (viewModel.downCount ?? 0) > 0)
             StatText(value: viewModel.upCount.map(String.init) ?? "\u{2013}", label: "Up")
             StatText(value: site.clientCount.formatted(), label: "Clients")
-            StatText(value: "\(site.alertCount)", label: "Alerts", isBad: site.criticalAlertCount > 0)
+            StatText(value: "\(site.alertCount)", label: "Alerts")
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 15)
@@ -268,7 +268,6 @@ struct SiteDevicesView: View {
     NavigationStack {
         SiteDetailView(
             site: Site(id: "s1", name: "HQ Campus", healthPct: 46, deviceCount: 28, clientCount: 310, alertCount: 3,
-                       criticalAlertCount: 1,
                        address: SiteAddress(address: "55 Music Concourse Dr", city: "San Francisco", state: "CA",
                                             zipCode: "94118", country: "US"),
                        reasons: [SiteHealthReason(level: .critical, code: "CLIENT_HEALTH_POOR", count: 62)]),

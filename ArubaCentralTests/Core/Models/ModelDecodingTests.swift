@@ -31,7 +31,7 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(site.alertCount, 2)
     }
 
-    func testSiteDecodesAddressAndCriticalAlerts() throws {
+    func testSiteDecodesAddressAndAlertTotal() throws {
         let json = """
         {
             "id": "1", "siteName": "HQ",
@@ -42,7 +42,7 @@ final class ModelDecodingTests: XCTestCase {
         }
         """.data(using: .utf8)!
         let site = try decoder.decode(Site.self, from: json)
-        XCTAssertEqual(site.criticalAlertCount, 2)
+        XCTAssertEqual(site.alertCount, 5)
         XCTAssertEqual(site.address?.street, "10 Main St")
         XCTAssertEqual(site.address?.searchText, "10 Main St, Bartlett, TN, 38134, US")
     }
