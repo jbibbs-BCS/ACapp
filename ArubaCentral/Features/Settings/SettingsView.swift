@@ -33,7 +33,9 @@ struct SettingsView: View {
             // notificationsSection stays out until push registration exists; its switches do nothing yet.
             appearanceSection
             lockSection
-            usageSection
+#if DEBUG
+            usageSection        // for whoever maintains the app; released copies leave it out
+#endif
             aboutSection
         }
         .scrollContentBackground(.hidden)
