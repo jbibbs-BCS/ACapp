@@ -128,7 +128,8 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         var request = unsigned
         // Signed here rather than when built, so a reused or saved answer needs no sign-in.
         if request.value(forHTTPHeaderField: "Authorization") == nil {
-            request.setValue("Bearer \(try await authManager.validToken())", forHTTPHeaderField: "Authorization")
+            let token = try await authManager.validToken()
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         while recentCalls.count >= maxCallsPerSecond {
             let wait = 1 - now().timeIntervalSince(recentCalls[0])

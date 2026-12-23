@@ -221,8 +221,15 @@ private struct PortCell: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Port \(port.portId), \(port.status.rawValue.lowercased())\(isUplink ? ", uplink" : "")\(caption.map { ", \($0) watts" } ?? "")")
+        .accessibilityLabel(spokenLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var spokenLabel: String {
+        var parts = ["Port \(port.portId)", port.status.rawValue.lowercased()]
+        if isUplink { parts.append("uplink") }
+        if let caption { parts.append("\(caption) watts") }
+        return parts.joined(separator: ", ")
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: isJack ? 6 : 10, style: .continuous) }
