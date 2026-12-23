@@ -14,13 +14,14 @@ final class SiteDetailViewModelTests: XCTestCase {
     }
 
     func testLoadsOnlyThisSitesDevicesAndCountsThem() async {
-        mockClient.apsResult = .success(.of([makeAP("AP1", .up), makeAP("AP2", .down), makeAP("AP3", .unknown)]))
+        mockClient.apsResult = .success(.of([makeAP("AP1", .up), makeAP("AP2", .down), makeAP("AP3", .unknown),
+                                              makeAP("AP4", .down, site: "Annex")]))
         mockClient.switchesResult = .success(.of([makeSW("M1", .up), makeSW("M2", .down)]))
         XCTAssertNil(sut.downCount, "Not zero before anything has loaded")
 
         await sut.load()
 
-        XCTAssertEqual(mockClient.lastSiteFilter, "HQ")
+        XCTAssertNil(mockClient.lastSiteFilter, "Picked from the whole list, which is usually cached")
         XCTAssertEqual(sut.accessPoints.count, 3)
         XCTAssertEqual(sut.switches.count, 1, "The stack is one row")
         XCTAssertEqual(sut.downCount, 2)
@@ -58,9 +59,9 @@ final class SiteDetailViewModelTests: XCTestCase {
         XCTAssertEqual(sut.site.healthPct, 42)
     }
 
-    private func makeAP(_ serial: String, _ status: DeviceStatus) -> AccessPoint {
+    private func makeAP(_ serial: String, _ status: DeviceStatus, site: String = "HQ") -> AccessPoint {
         AccessPoint(serial: serial, name: serial, model: "AP-635", status: status, ipAddress: nil,
-                    macAddress: "", firmware: nil, uptime: nil, site: "HQ", clientCount: 0)
+                    macAddress: "", firmware: nil, uptime: nil, site: site, clientCount: 0)
     }
 
     private func makeSW(_ serial: String, _ status: DeviceStatus) -> CentralSwitch {

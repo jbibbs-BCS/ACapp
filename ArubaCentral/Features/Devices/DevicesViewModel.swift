@@ -155,11 +155,21 @@ enum DeviceList {
     // Same bound as the search paginators (A-4): never follow a `next` cursor forever.
     private static let maxPages = 50
 
-    /// Every AP and switch, stacks as one item, each kind in natural name order.
+    static func expire(in client: CentralAPIClientProtocol) {
+        client.expireCache(containing: "/v1/aps")
+        client.expireCache(containing: "/v1/switches")
+    }
+
+    /// Every AP and switch, stacks as one item, each kind in natural name order. A site's devices
+    /// are picked from the whole list, which other pages have usually just loaded.
     static func load(from client: CentralAPIClientProtocol, site: String? = nil) async throws -> [DeviceItem] {
-        async let allAPs = fetchAPs(client, site)
-        async let allSwitches = fetchSwitches(client, site)
-        let (aps, switches) = try await (allAPs, allSwitches)
+        async let allAPs = fetchAPs(client)
+        async let allSwitches = fetchSwitches(client)
+        var (aps, switches) = try await (allAPs, allSwitches)
+        if let site {
+            aps = aps.filter { $0.siteName == site }
+            switches = switches.filter { $0.siteName == site }
+        }
         let switchItems = switches.groupedIntoStacks().map { entry -> DeviceItem in
             switch entry {
             case .standalone(let sw): return .switch_(sw)
@@ -173,12 +183,12 @@ enum DeviceList {
         items.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    private static func fetchAPs(_ client: CentralAPIClientProtocol, _ site: String?) async throws -> [AccessPoint] {
+    private static func fetchAPs(_ client: CentralAPIClientProtocol) async throws -> [AccessPoint] {
         var all: [AccessPoint] = []
         var cursor: String?
         var pages = 0
         repeat {
-            let page = try await client.fetchAPs(site: site, search: nil, limit: pageSize, next: cursor)
+            let page = try await client.fetchAPs(site: nil, search: nil, limit: pageSize, next: cursor)
             all.append(contentsOf: page.items)
             cursor = page.hasMore ? page.next : nil
             pages += 1
@@ -186,12 +196,12 @@ enum DeviceList {
         return all
     }
 
-    private static func fetchSwitches(_ client: CentralAPIClientProtocol, _ site: String?) async throws -> [CentralSwitch] {
+    private static func fetchSwitches(_ client: CentralAPIClientProtocol) async throws -> [CentralSwitch] {
         var all: [CentralSwitch] = []
         var cursor: String?
         var pages = 0
         repeat {
-            let page = try await client.fetchSwitches(site: site, search: nil, limit: pageSize, next: cursor)
+            let page = try await client.fetchSwitches(site: nil, search: nil, limit: pageSize, next: cursor)
             all.append(contentsOf: page.items)
             cursor = page.hasMore ? page.next : nil
             pages += 1
@@ -221,7 +231,10 @@ final class DevicesViewModel: ObservableObject {
     }
 
     /// Keeps the list on screen: removing it mid-refresh makes SwiftUI cancel the refresh.
-    func refresh() async { await fetch(quietly: false) }
+    func refresh() async {
+        DeviceList.expire(in: apiClient)
+        await fetch(quietly: false)
+    }
 
     private func fetch(quietly: Bool) async {
         do {

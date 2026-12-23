@@ -31,6 +31,8 @@ final class SiteDetailViewModel: ObservableObject {
     }
 
     func refresh() async {
+        DeviceList.expire(in: apiClient)
+        apiClient.expireCache(containing: "/sites-health")
         async let devices: Void = fetchDevices(quietly: false)
         async let health: Void = fetchHealth()
         _ = await (devices, health)

@@ -33,7 +33,9 @@ final class InputValidationSecurityTests: XCTestCase {
         authManager = AuthTokenManager(session: MockURLProtocol.makeSession())
         sut = CentralAPIClient(authManager: authManager,
                                session: MockURLProtocol.makeSession(),
-                               baseURL: URL(string: base)!)
+                               baseURL: URL(string: base)!,
+                               usage: .forTests())
+        sut.maxCallsPerSecond = .max
     }
 
     override func tearDown() {
@@ -148,7 +150,7 @@ final class InputValidationSecurityTests: XCTestCase {
         MockURLProtocol.requestHandler = { request in
             counter.inc()
             let url = request.url!
-            let json = "{\"items\":[],\"total\":0,\"next\":\"more\"}"   // cursor never terminates
+            let json = "{\"items\":[],\"total\":0,\"next\":\"more\(counter.value)\"}"   // cursor never terminates
             let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
                                        headerFields: ["Content-Type": "application/json"])!
             return (resp, Data(json.utf8))

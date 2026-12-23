@@ -15,6 +15,7 @@ enum SettingsCredentialField: Hashable {
 struct SettingsView: View {
     @StateObject private var viewModel: SettingsViewModel
     @AppStorage("appearance") private var appearanceRaw = "system"
+    @ObservedObject private var usage = APIUsage.shared
     @State private var showingClientSecret = false
     @State private var credentialsError: String? = nil
     @FocusState private var focusedCredentialField: SettingsCredentialField?
@@ -29,6 +30,7 @@ struct SettingsView: View {
             accountSection
             // notificationsSection stays out until push registration exists; its switches do nothing yet.
             appearanceSection
+            usageSection
             aboutSection
         }
         .scrollContentBackground(.hidden)
@@ -191,6 +193,33 @@ struct SettingsView: View {
             .pickerStyle(.segmented)
         }
         .listRowBackground(Color.cardBackground)
+    }
+
+    // MARK: - Usage Section
+
+    private var usageSection: some View {
+        Section {
+            DisclosureGroup {
+                ForEach(usage.callsByKind.keys.sorted { usage.callsByKind[$0, default: 0] > usage.callsByKind[$1, default: 0] },
+                        id: \.self) { kind in
+                    LabeledContent(kind, value: usage.callsByKind[kind, default: 0].formatted())
+                }
+            } label: {
+                LabeledContent("Calls today", value: usage.calls.formatted())
+            }
+            LabeledContent("Calls saved", value: usage.saved.formatted())
+            if let left = usage.remainingToday {
+                LabeledContent("Left for the account", value: usage.dailyLimit.map { "\(left.formatted()) of \($0.formatted())" }
+                    ?? left.formatted())
+            }
+            Button("Start Count Over") { usage.reset() }
+        } header: {
+            Text("API usage")
+        } footer: {
+            Text("From this device. A call is saved when the app reuses an answer that is a minute or two old. Pull down on a page to ask Central again.")
+        }
+        .listRowBackground(Color.cardBackground)
+        .onAppear { usage.startNewDayIfNeeded() }
     }
 
     // MARK: - About Section

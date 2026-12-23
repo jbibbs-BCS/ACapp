@@ -48,6 +48,7 @@ final class SearchViewModel: ObservableObject {
     }
 
     func refresh() async {
+        apiClient.expireCache(containing: nil)
         loadedAt = nil
         prepare()
         await loadTask?.value

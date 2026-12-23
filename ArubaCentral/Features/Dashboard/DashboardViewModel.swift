@@ -36,6 +36,7 @@ final class DashboardViewModel: ObservableObject {
     }
 
     func refresh() async {
+        client.expireCache(containing: nil)
         await fetch(quietly: false)
     }
 

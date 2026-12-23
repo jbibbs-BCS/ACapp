@@ -47,6 +47,7 @@ final class AlertsViewModel: ObservableObject {
     }
 
     func refresh() async {
+        client.expireCache(containing: "/network-notifications/")
         nextCursor = nil
         await fetchAlerts(next: nil, appending: false)
     }

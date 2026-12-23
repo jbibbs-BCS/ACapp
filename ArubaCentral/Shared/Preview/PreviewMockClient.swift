@@ -186,6 +186,7 @@ final class PreviewMockClient: CentralAPIClientProtocol {
     func rebootAP(serial: String) async throws {}
     func blinkAPLED(serial: String) async throws {}
     func disconnectAllClientsFromAP(serial: String) async throws {}
+    func expireCache(containing fragment: String?) {}
     func testConnection() async throws {}
     func updateBaseURL(_ url: URL) {}
     func fetchAllAPs() async throws -> [AccessPoint] {
