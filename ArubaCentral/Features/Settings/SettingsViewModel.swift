@@ -46,6 +46,7 @@ final class SettingsViewModel: ObservableObject {
         keychain.delete(for: .accessToken)
         keychain.delete(for: .tokenExpiry)
         client.forgetEverything()
+        StatusStore.clear()
         connectionTestResult = .idle
     }
 
@@ -59,6 +60,8 @@ final class SettingsViewModel: ObservableObject {
     func saveRegion() {
         UserDefaults.standard.set(selectedRegion.id, forKey: "selectedRegionId")
         client.updateBaseURL(selectedRegion.baseURL)
+        StatusStore.setRegion(selectedRegion)
+        StatusStore.clear()
     }
 
     // MARK: - Notification preferences

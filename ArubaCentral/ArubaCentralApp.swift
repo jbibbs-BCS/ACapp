@@ -10,9 +10,12 @@ struct ArubaCentralApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        // Before anything reads the keychain, so the widget can too.
+        KeychainManager.shared.shareExistingItems()
         let auth = AuthTokenManager()
         let regionId = UserDefaults.standard.string(forKey: "selectedRegionId") ?? "us1"
         let region   = CentralRegion.all.first { $0.id == regionId } ?? CentralRegion.defaultRegion
+        StatusStore.setRegion(region)
         let client   = CentralAPIClient(authManager: auth, baseURL: region.baseURL, offline: .shared)
         _authManager     = StateObject(wrappedValue: auth)
         _apiClient       = StateObject(wrappedValue: client)

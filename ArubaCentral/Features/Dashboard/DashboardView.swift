@@ -8,15 +8,19 @@ struct DashboardView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     let onSelectTab: (AppTab) -> Void
     let onSettingsTapped: () -> Void
+    /// Called with fresh numbers for the widget.
+    let onSnapshot: (StatusSnapshot) -> Void
     /// Changes when settings close, so new credentials take effect right away.
     private let reloadToken: Int
 
     init(client: CentralAPIClientProtocol,
          reloadToken: Int = 0,
          onSelectTab: @escaping (AppTab) -> Void = { _ in },
-         onSettingsTapped: @escaping () -> Void = {}) {
+         onSettingsTapped: @escaping () -> Void = {},
+         onSnapshot: @escaping (StatusSnapshot) -> Void = { _ in }) {
         self.onSelectTab = onSelectTab
         self.onSettingsTapped = onSettingsTapped
+        self.onSnapshot = onSnapshot
         self.reloadToken = reloadToken
         _viewModel = StateObject(wrappedValue: DashboardViewModel(apiClient: client))
     }
@@ -48,6 +52,9 @@ struct DashboardView: View {
             }
         }
         .task(id: reloadToken) { await viewModel.load() }
+        .onChange(of: viewModel.snapshot) { _, snapshot in
+            if let snapshot { onSnapshot(snapshot) }
+        }
     }
 
     private var credentialsPrompt: some View {

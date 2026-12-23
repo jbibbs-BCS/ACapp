@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		7B1D9E00300000000070F50C /* NetworkWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7B1D9E00300000000070F502 /* NetworkWidget.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		6EAC838D2FF1A5060070F50B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -14,11 +18,33 @@
 			remoteGlobalIDString = 6EAC83792FF1A0060070F50B;
 			remoteInfo = ArubaCentral;
 		};
+		7B1D9E00300000000070F50E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6EAC83722FF1A0060070F50B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7B1D9E00300000000070F501;
+			remoteInfo = NetworkWidget;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		7B1D9E00300000000070F50B /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				7B1D9E00300000000070F50C /* NetworkWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		6EAC837A2FF1A0060070F50B /* ArubaCentral.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ArubaCentral.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6EAC838B2FF1A5060070F50B /* ArubaCentralTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ArubaCentralTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B1D9E00300000000070F502 /* NetworkWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NetworkWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -30,6 +56,16 @@
 		6EAC838C2FF1A5060070F50B /* ArubaCentralTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = ArubaCentralTests;
+			sourceTree = "<group>";
+		};
+		7B1D9E00300000000070F509 /* NetworkWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = NetworkWidget;
+			sourceTree = "<group>";
+		};
+		7B1D9E00300000000070F50A /* NetworkShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = NetworkShared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -49,6 +85,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7B1D9E00300000000070F504 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -56,6 +99,8 @@
 			isa = PBXGroup;
 			children = (
 				6EAC837C2FF1A0060070F50B /* ArubaCentral */,
+				7B1D9E00300000000070F50A /* NetworkShared */,
+				7B1D9E00300000000070F509 /* NetworkWidget */,
 				6EAC838C2FF1A5060070F50B /* ArubaCentralTests */,
 				6EAC837B2FF1A0060070F50B /* Products */,
 			);
@@ -66,6 +111,7 @@
 			children = (
 				6EAC837A2FF1A0060070F50B /* ArubaCentral.app */,
 				6EAC838B2FF1A5060070F50B /* ArubaCentralTests.xctest */,
+				7B1D9E00300000000070F502 /* NetworkWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -80,13 +126,16 @@
 				6EAC83762FF1A0060070F50B /* Sources */,
 				6EAC83772FF1A0060070F50B /* Frameworks */,
 				6EAC83782FF1A0060070F50B /* Resources */,
+				7B1D9E00300000000070F50B /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				7B1D9E00300000000070F50D /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				6EAC837C2FF1A0060070F50B /* ArubaCentral */,
+				7B1D9E00300000000070F50A /* NetworkShared */,
 			);
 			name = ArubaCentral;
 			packageProductDependencies = (
@@ -117,6 +166,29 @@
 			productReference = 6EAC838B2FF1A5060070F50B /* ArubaCentralTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		7B1D9E00300000000070F501 /* NetworkWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7B1D9E00300000000070F506 /* Build configuration list for PBXNativeTarget "NetworkWidget" */;
+			buildPhases = (
+				7B1D9E00300000000070F503 /* Sources */,
+				7B1D9E00300000000070F504 /* Frameworks */,
+				7B1D9E00300000000070F505 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7B1D9E00300000000070F509 /* NetworkWidget */,
+				7B1D9E00300000000070F50A /* NetworkShared */,
+			);
+			name = NetworkWidget;
+			packageProductDependencies = (
+			);
+			productName = NetworkWidget;
+			productReference = 7B1D9E00300000000070F502 /* NetworkWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -128,6 +200,9 @@
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					6EAC83792FF1A0060070F50B = {
+						CreatedOnToolsVersion = 26.6;
+					};
+					7B1D9E00300000000070F501 = {
 						CreatedOnToolsVersion = 26.6;
 					};
 				};
@@ -148,12 +223,20 @@
 			targets = (
 				6EAC83792FF1A0060070F50B /* ArubaCentral */,
 				6EAC838A2FF1A5060070F50B /* ArubaCentralTests */,
+				7B1D9E00300000000070F501 /* NetworkWidget */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		6EAC83782FF1A0060070F50B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7B1D9E00300000000070F505 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -177,6 +260,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7B1D9E00300000000070F503 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -184,6 +274,12 @@
 			isa = PBXTargetDependency;
 			target = 6EAC83792FF1A0060070F50B /* ArubaCentral */;
 			targetProxy = 6EAC838D2FF1A5060070F50B /* PBXContainerItemProxy */;
+		};
+		7B1D9E00300000000070F50D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = 7B1D9E00300000000070F501 /* NetworkWidget */;
+			targetProxy = 7B1D9E00300000000070F50E /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -442,6 +538,64 @@
 			};
 			name = Release;
 		};
+		7B1D9E00300000000070F507 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NetworkWidget/NetworkWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = M3WJAGD9LA;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "NetworkWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Network Status";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = Bibbs.ArubaCentral.NetworkWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7B1D9E00300000000070F508 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NetworkWidget/NetworkWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = M3WJAGD9LA;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "NetworkWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Network Status";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = Bibbs.ArubaCentral.NetworkWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -468,6 +622,15 @@
 			buildConfigurations = (
 				6EAC838F2FF1A5060070F50B /* Debug */,
 				6EAC83912FF1A5060070F50B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7B1D9E00300000000070F506 /* Build configuration list for PBXNativeTarget "NetworkWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7B1D9E00300000000070F507 /* Debug */,
+				7B1D9E00300000000070F508 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
