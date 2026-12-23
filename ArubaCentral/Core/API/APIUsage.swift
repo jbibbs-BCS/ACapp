@@ -13,8 +13,8 @@ final class APIUsage: ObservableObject {
     /// Calls avoided because a recent answer was reused.
     @Published private(set) var saved = 0
     /// From Central's reply headers. Nil while it sends none.
-    @Published private(set) var remainingToday: Int?
-    @Published private(set) var dailyLimit: Int?
+    @Published private(set) var remaining: Int?
+    @Published private(set) var limit: Int?
 
     private let defaults: UserDefaults
     private let now: () -> Date
@@ -48,7 +48,8 @@ final class APIUsage: ObservableObject {
         let isList = parts.count == 3
         switch (parts[0], parts[2]) {
         case ("network-notifications", _):              return "Alerts"
-        case ("network-troubleshooting", _):            return "Actions"
+        case ("network-troubleshooting", "events"):     return "History"
+        case ("network-troubleshooting", _):            return "Actions and tests"
         case ("network-monitoring", "sites-health"):    return "Site health"
         case ("network-monitoring", "aps"):             return isList ? "Access point list" : "Access point pages"
         case ("network-monitoring", "switches"):        return isList ? "Switch list" : "Switch pages"
@@ -64,8 +65,15 @@ final class APIUsage: ObservableObject {
     }
 
     func read(_ response: HTTPURLResponse) {
-        if let left = response.value(forHTTPHeaderField: "X-RateLimit-Remaining-day").flatMap(Int.init) { remainingToday = left }
-        if let limit = response.value(forHTTPHeaderField: "X-RateLimit-Limit-day").flatMap(Int.init) { dailyLimit = limit }
+        // HPE documents these as an hourly window. Classic Central's "-day" names are a fallback.
+        func number(_ name: String) -> Int? {
+            for header in ["X-RateLimit-\(name)", "X-Rate-Limit-\(name)", "X-RateLimit-\(name)-day"] {
+                if let value = response.value(forHTTPHeaderField: header).flatMap({ Int($0) }) { return value }
+            }
+            return nil
+        }
+        if let left = number("Remaining") { remaining = left }
+        if let most = number("Limit") { limit = most }
     }
 
     func startNewDayIfNeeded() {
@@ -73,7 +81,7 @@ final class APIUsage: ObservableObject {
         let today = "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)"
         guard today != day else { return }
         day = today
-        remainingToday = nil
+        remaining = nil
         defaults.set(today, forKey: Self.dayKey)
         reset()
     }

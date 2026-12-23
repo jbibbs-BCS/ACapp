@@ -8,6 +8,8 @@ struct SwitchDetailView: View {
 
     @StateObject private var viewModel: SwitchDetailViewModel
     @State private var tab: Tab
+    @State private var testKind: DeviceTestKind?
+    @State private var isConfirmingLocate = false
     private let apiClient: CentralAPIClientProtocol
     private let highlightedPort: String?
 
@@ -20,15 +22,17 @@ struct SwitchDetailView: View {
     }
 
     private var sw: CentralSwitch { viewModel.sw }
+    /// Nil for a model the app doesn't recognise, which hides the actions.
+    private var target: PortBounceTarget? { PortBounceTarget(sw, vitals: viewModel.vitals) }
 
     var body: some View {
         Group {
             switch tab {
             case .overview:
-                SwitchOverviewTab(sw: sw, vitals: viewModel.vitals, site: viewModel.site)
+                SwitchOverviewTab(sw: sw, vitals: viewModel.vitals, site: viewModel.site, apiClient: apiClient)
             case .ports:
                 LoadStateView(state: viewModel.portsState, content: { ports in
-                    SwitchPortsView(ports: ports, bounceTarget: PortBounceTarget(sw, vitals: viewModel.vitals),
+                    SwitchPortsView(ports: ports, bounceTarget: target,
                                     apiClient: apiClient, highlightedPort: highlightedPort)
                 }, retry: { Task { await viewModel.load() } })
             case .vlans:
@@ -48,8 +52,34 @@ struct SwitchDetailView: View {
         .navigationTitle(sw.name)
         .navigationSubtitle([sw.model, sw.siteName].compactMap { $0 }.joined(separator: ", "))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { if target != nil { actionMenu } }
+        .sheet(item: $testKind) { kind in
+            if let target { DeviceTestView(kind: kind, target: DeviceTestTarget(target), apiClient: apiClient) }
+        }
+        .confirmationDialog("Blink the locator light on \(sw.name)?", isPresented: $isConfirmingLocate, titleVisibility: .visible) {
+            Button("Blink Light") { if let target { Task { await viewModel.locate(target) } } }
+        }
+        .alert(viewModel.actionMessage?.title ?? "", isPresented: Binding(
+            get: { viewModel.actionMessage != nil },
+            set: { if !$0 { viewModel.actionMessage = nil } }
+        )) {
+            Button("OK") { viewModel.actionMessage = nil }
+        } message: { Text(viewModel.actionMessage?.text ?? "") }
         .refreshable { await viewModel.refresh() }
         .task { await viewModel.load() }
+    }
+}
+
+private extension SwitchDetailView {
+    @ToolbarContentBuilder
+    var actionMenu: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu("Actions", systemImage: "ellipsis") {
+                Button("Ping", systemImage: "dot.radiowaves.right") { testKind = .ping }
+                Button("Traceroute", systemImage: "point.topleft.down.to.point.bottomright.curvepath") { testKind = .traceroute }
+                Button("Blink Locator Light", systemImage: "light.beacon.max") { isConfirmingLocate = true }
+            }
+        }
     }
 }
 
@@ -59,12 +89,15 @@ private struct SwitchOverviewTab: View {
     let sw: CentralSwitch
     let vitals: SwitchVitals?
     let site: Site?
+    let apiClient: CentralAPIClientProtocol
 
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
                 statusCard
                 FactCard(title: "Details", facts: facts)
+                HistoryLinkCard(subject: HistorySubject(context: .networkSwitch, id: sw.serial, name: sw.name, siteName: sw.siteName),
+                                apiClient: apiClient)
                 if let site { SiteLinkCard(site: site) }
             }
             .frame(maxWidth: 700)

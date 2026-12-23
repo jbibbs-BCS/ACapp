@@ -208,8 +208,8 @@ struct SettingsView: View {
                 LabeledContent("Calls today", value: usage.calls.formatted())
             }
             LabeledContent("Calls saved", value: usage.saved.formatted())
-            if let left = usage.remainingToday {
-                LabeledContent("Left for the account", value: usage.dailyLimit.map { "\(left.formatted()) of \($0.formatted())" }
+            if let left = usage.remaining {
+                LabeledContent("Left, says Central", value: usage.limit.map { "\(left.formatted()) of \($0.formatted())" }
                     ?? left.formatted())
             }
             Button("Start Count Over") { usage.reset() }

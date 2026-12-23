@@ -326,7 +326,7 @@ final class CentralAPIClientTests: XCTestCase {
     func testClearAlertThrowsWhenAcceptedActionFails() async {
         respondToClear(finalState: #"{"state":"FAILED","error":{"details":"Alert ID not found"}}"#)
         await assertClearAlertFails(
-            with: .actionFailed("Central couldn't clear this alert: Alert ID not found")
+            with: .actionFailed("Central couldn't change this alert: Alert ID not found")
         )
     }
 
@@ -390,6 +390,23 @@ final class CentralAPIClientTests: XCTestCase {
             XCTAssertEqual(error as? APIError,
                            .actionFailed("The switch didn't bounce port 1/1/4: Failed.  Invalid port."))
         }
+    }
+
+    func testPingRunsOnTheAccessPointAndReadsTheResult() async throws {
+        sut.actionPollInterval = 0
+        let capture = RequestCapture()
+        MockURLProtocol.requestHandler = { request in
+            guard request.httpMethod == "POST" else {
+                return Self.jsonResponse(for: request, json: #"{"status":"COMPLETED","output":{"transmittedPacketsCount":"5","receivedPacketsCount":"5"}}"#)
+            }
+            capture.record(request)
+            return Self.jsonResponse(for: request, json: #"{"location":"/x/async-operations/t1"}"#)
+        }
+        let ap = AccessPoint(serial: "AP1", name: "AP", model: "", status: .up, ipAddress: nil, macAddress: "",
+                             firmware: nil, uptime: nil, site: nil, clientCount: nil)
+        let result = try await sut.runTest(.ping, on: DeviceTestTarget(ap), input: "10.0.0.1")
+        XCTAssertEqual(result?.verdict, .good)
+        XCTAssertEqual(capture.request?.url?.path, "/network-troubleshooting/v1/aps/AP1/ping")
     }
 
     func testBouncePortIsUnconfirmedWhenItNeverFinishes() async throws {

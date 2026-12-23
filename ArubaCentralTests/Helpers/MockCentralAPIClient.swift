@@ -57,6 +57,12 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var allClientsGate: (() async -> Void)?
     var lastSearchQuery: String?   = nil
     var expiredFragments: [String?] = []
+    var deferredKeys: [String] = []
+    var eventQueries: [String] = []
+    var testInputs: [String] = []
+    var testResult: Result<DeviceTestResult?, APIError> = .success(nil)
+    var locatedSwitches: [String] = []
+    var disconnected: [String] = []
     var lastSiteFilter: String?    = nil
     var clientFetchCalls: [ClientFetchCall] = []
 
@@ -175,6 +181,30 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
                     on target: PortBounceTarget) async throws -> PortBounceOutcome {
         bounceCalls.append(portId)
         return try bounceResult.get()
+    }
+
+    func deferAlert(key: String, until date: Date) async throws {
+        deferredKeys.append(key)
+        if let error = clearAlertError { throw error }
+    }
+
+    func fetchEvents(_ context: EventContext, id: String, siteId: String, days: Int) async throws -> [NetworkEvent] {
+        eventQueries.append("\(context.rawValue) \(id) \(siteId) \(days)")
+        return []
+    }
+
+    func fetchRoams(macAddress: String, days: Int) async throws -> [ClientRoam] { [] }
+
+    func runTest(_ kind: DeviceTestKind, on target: DeviceTestTarget, input: String) async throws -> DeviceTestResult? {
+        testInputs.append(input)
+        return try testResult.get()
+    }
+
+    func locateSwitch(_ target: PortBounceTarget) async throws { locatedSwitches.append(target.deviceId) }
+
+    func disconnectClient(macAddress: String, fromAP serial: String) async throws {
+        disconnected.append("\(macAddress) \(serial)")
+        if let error = disconnectError { throw error }
     }
 
     func expireCache(containing fragment: String?) { expiredFragments.append(fragment) }

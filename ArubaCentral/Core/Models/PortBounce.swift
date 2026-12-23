@@ -85,7 +85,7 @@ extension PortBounceTarget {
 }
 
 extension SwitchInterface {
-    static let uplinkWarning = "This looks like an uplink to network equipment. Bouncing it could take other devices offline, "
+    static let uplinkWarning = "This looks like an uplink to network equipment. Interrupting it could take other devices offline, "
         + "including your own connection to Central."
 
     /// The device on the other end is network equipment.

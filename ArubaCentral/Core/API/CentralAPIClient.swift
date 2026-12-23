@@ -183,7 +183,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     private func load(_ request: URLRequest) async throws -> Data {
         do {
             var (data, http) = try await send(request)
-            if http.statusCode == 429, usage.remainingToday != 0 {
+            if http.statusCode == 429, usage.remaining != 0 {
                 let asked = http.value(forHTTPHeaderField: "Retry-After").flatMap(UInt64.init) ?? 2
                 try await Task.sleep(nanoseconds: min(max(asked, 1), 10) * actionPollInterval)
                 (data, http) = try await send(request)
@@ -637,6 +637,18 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         }
     }
 
+    func deferAlert(key: String, until date: Date) async throws {
+        let request = try await postRequest(
+            path: "/network-notifications/v1/alerts/defer",
+            body: DeferAlertsBody(keys: [key], deferUntil: date.formatted(.iso8601))
+        )
+        defer { expireCache(containing: "/network-notifications/") }
+        let data = try await performAction(request)
+        if let taskId = (try? decoder.decode(AlertActionAccepted.self, from: data))?.taskId {
+            try await confirmAlertAction(taskId: taskId)
+        }
+    }
+
     /// Central answers alert actions with "accepted" and does the work afterwards. Throws only
     /// if it reports a failure; if the outcome can't be read in time, the acceptance stands and
     /// the next refresh shows the real state.
@@ -652,11 +664,44 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
                 return
             case "FAILED":
                 let reason = status.error?.details ?? status.error?.message ?? "no reason given"
-                throw APIError.actionFailed("Central couldn't clear this alert: \(reason)")
+                throw APIError.actionFailed("Central couldn't change this alert: \(reason)")
             default:
                 continue
             }
         }
+    }
+
+    // MARK: - History
+
+    /// Ends on the last whole minute, so that asking twice in a minute is the same question.
+    private func window(days: Int) -> [URLQueryItem] {
+        let end = Date(timeIntervalSince1970: (now().timeIntervalSince1970 / 60).rounded(.down) * 60)
+        return [
+            .init(name: "start-at", value: CentralDate.text(end.addingTimeInterval(-Double(days) * 86_400))),
+            .init(name: "end-at", value: CentralDate.text(end)),
+            .init(name: "limit", value: "100"),
+        ]
+    }
+
+    func fetchEvents(_ context: EventContext, id: String, siteId: String, days: Int) async throws -> [NetworkEvent] {
+        let isClient = context == .wirelessClient || context == .wiredClient
+        var queryItems = window(days: days)
+        queryItems.append(.init(name: "context-type", value: context.rawValue))
+        queryItems.append(.init(name: "context-identifier", value: isClient ? canonicalClientMAC(id) : id))
+        queryItems.append(.init(name: "site-id", value: siteId))
+        queryItems.append(.init(name: "sort", value: "timeAt desc"))
+        let request = try await buildRequest(path: "/network-troubleshooting/v1/events", queryItems: queryItems)
+        let response: EventListResponse = try await perform(request, maxAge: MaxAge.status)
+        return response.events.sorted { $0.date > $1.date }
+    }
+
+    func fetchRoams(macAddress: String, days: Int) async throws -> [ClientRoam] {
+        let request = try await buildRequest(
+            path: "/network-monitoring/v1/clients/\(try pathSegment(canonicalClientMAC(macAddress)))/mobility-trail",
+            queryItems: window(days: days)
+        )
+        let response: RoamListResponse = try await perform(request, maxAge: MaxAge.status)
+        return response.items.sorted { $0.date > $1.date }
     }
 
     // MARK: - Actions
@@ -685,41 +730,89 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         try await performVoid(request)
     }
 
+    func disconnectClient(macAddress: String, fromAP serial: String) async throws {
+        let request = try await postRequest(
+            path: "/network-troubleshooting/v1/aps/\(try pathSegment(serial))/disconnectUserByMacAddress",
+            body: DisconnectBody(userMacAddress: canonicalClientMAC(macAddress).uppercased())
+        )
+        try await performVoid(request)
+        expireCache(containing: "/v1/clients")
+    }
+
+    func locateSwitch(_ target: PortBounceTarget) async throws {
+        let request = try await postRequest(
+            path: "/network-troubleshooting/v1/\(target.platform.rawValue)/\(try pathSegment(target.deviceId))/locate",
+            body: EmptyBody()
+        )
+        try await performVoid(request)
+    }
+
+    func runTest(_ kind: DeviceTestKind, on target: DeviceTestTarget, input: String) async throws -> DeviceTestResult? {
+        let path = "/network-troubleshooting/v1/\(target.platformPath)/\(try pathSegment(target.deviceId))/\(kind.rawValue)"
+        let request: URLRequest
+        switch kind {
+        case .cable:
+            request = try await postRequest(path: path, body: PortsBody(ports: [input]))
+        case .ping, .traceroute:
+            guard let destination = TestDestination.clean(input) else { throw APIError.invalidRequest }
+            request = try await postRequest(path: path, body: DestinationBody(destination: destination))
+        case .speedTest:
+            guard let server = TestDestination.clean(input) else { throw APIError.invalidRequest }
+            request = try await postRequest(path: path, body: SpeedTestBody(iperfServerAddress: server, includeReverse: true))
+        }
+        do {
+            guard let job = try await runJob(request, path: path, delays: kind.checkDelays) else { return nil }
+            return DeviceTestResult(kind: kind, output: job["output"] as? [String: Any] ?? [:])
+        } catch let failure as JobFailure {
+            throw APIError.actionFailed("The \(kind.title.lowercased()) failed: \(failure.reason)")
+        }
+    }
+
     func bouncePort(_ portId: String, kind: PortBounceKind,
                     on target: PortBounceTarget) async throws -> PortBounceOutcome {
         let path = "/network-troubleshooting/v1/\(target.platform.rawValue)/"
             + "\(try pathSegment(target.deviceId))/\(kind.rawValue)"
-        let data = try await performAction(try await postRequest(path: path, body: PortsBody(ports: [portId])))
+        let request = try await postRequest(path: path, body: PortsBody(ports: [portId]))
+        defer { expireCache(containing: "/switches/\(target.deviceId)") }
+        do {
+            guard let job = try await runJob(request, path: path, delays: [1, 2, 2, 3, 3, 4, 5]) else { return .unconfirmed }
+            // "Completed" covers the job, not the port: a port can still read "Failed. Invalid port."
+            let rows = (job["output"] as? [String: Any])?["results"] as? [[String: Any]]
+            guard let status = rows?.first(where: { $0["port"] as? String == portId })?["status"] as? String
+            else { return .unconfirmed }
+            guard status.caseInsensitiveCompare("Bounced") == .orderedSame else {
+                throw APIError.actionFailed("The switch didn't bounce port \(portId): \(status)")
+            }
+            return .bounced
+        } catch let failure as JobFailure {
+            throw APIError.actionFailed("The switch didn't bounce port \(portId): \(failure.reason)")
+        }
+    }
 
+    private struct JobFailure: Error { let reason: String }
+
+    /// Starts a troubleshooting job and checks on it, less often as it goes. Returns the finished
+    /// job, or nil if it was still running after the last check.
+    private func runJob(_ request: URLRequest, path: String, delays: [UInt64]) async throws -> [String: Any]? {
+        let data = try await performAction(request)
         // Only the task ID is taken from the reply; the path is ours, so a reply can't redirect the token.
         guard let location = (try? decoder.decode(TroubleshootingAccepted.self, from: data))?.location,
-              let taskId = location.split(separator: "/").last.map(String.init) else { return .unconfirmed }
+              let taskId = location.split(separator: "/").last.map(String.init) else { return nil }
         let resultPath = "\(path)/async-operations/\(try pathSegment(taskId))"
 
-        defer { expireCache(containing: "/switches/\(target.deviceId)") }
-        // Checks less often as it goes: about 20 seconds in 7 calls.
-        for delay: UInt64 in [1, 2, 2, 3, 3, 4, 5] {
+        for delay in delays {
             try? await Task.sleep(nanoseconds: delay * actionPollInterval)
-            guard let request = try? await buildRequest(path: resultPath),
-                  let result: PortBounceResult = try? await perform(request) else { continue }
-
-            switch result.status?.uppercased() {
-            case "COMPLETED":
-                // "Completed" covers the job, not the port: a port can still read "Failed. Invalid port."
-                guard let status = result.output?.results?.first(where: { $0.port == portId })?.status
-                else { return .unconfirmed }
-                guard status.caseInsensitiveCompare("Bounced") == .orderedSame else {
-                    throw APIError.actionFailed("The switch didn't bounce port \(portId): \(status)")
-                }
-                return .bounced
-            case "FAILED":
-                throw APIError.actionFailed(
-                    "The switch didn't bounce port \(portId): \(result.failReason ?? "no reason given")")
-            default:
-                continue
+            // Closing the page stops the checks, not the job itself.
+            if Task.isCancelled { return nil }
+            guard let check = try? await buildRequest(path: resultPath), let reply = try? await load(check),
+                  let job = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any] else { continue }
+            switch (job["status"] as? String)?.uppercased() {
+            case "COMPLETED": return job
+            case "FAILED":    throw JobFailure(reason: job["failReason"] as? String ?? "no reason given")
+            default:          continue
             }
         }
-        return .unconfirmed
+        return nil
     }
 
     // MARK: - Connection test
@@ -790,16 +883,18 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
 private struct EmptyBody: Encodable {}
 private struct PortsBody: Encodable { let ports: [String] }
 private struct TroubleshootingAccepted: Decodable { let location: String? }
-private struct PortBounceResult: Decodable {
-    struct Output: Decodable { let results: [Row]? }
-    struct Row: Decodable {
-        let port: String?
-        let status: String?
-    }
-    let status: String?
-    let failReason: String?
-    let output: Output?
+private struct DestinationBody: Encodable { let destination: String }
+private struct DisconnectBody: Encodable { let userMacAddress: String }
+private struct SpeedTestBody: Encodable {
+    let iperfServerAddress: String
+    let includeReverse: Bool
 }
+private struct DeferAlertsBody: Encodable {
+    let keys: [String]
+    let deferUntil: String
+}
+private struct EventListResponse: Decodable { let events: [NetworkEvent] }
+private struct RoamListResponse: Decodable { let items: [ClientRoam] }
 private struct ErrorBody: Decodable { let message: String? }
 private struct AlertActionAccepted: Decodable { let taskId: String? }
 private struct AlertActionStatus: Decodable {

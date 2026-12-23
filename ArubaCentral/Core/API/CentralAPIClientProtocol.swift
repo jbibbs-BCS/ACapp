@@ -31,7 +31,18 @@ protocol CentralAPIClientProtocol: AnyObject {
     func alertReport(siteId: String) async -> String
     func clearAlert(key: String, reason: AlertClearReason) async throws
 
+    /// Sets an alert aside until a time.
+    func deferAlert(key: String, until date: Date) async throws
+
+    // History, newest first
+    func fetchEvents(_ context: EventContext, id: String, siteId: String, days: Int) async throws -> [NetworkEvent]
+    func fetchRoams(macAddress: String, days: Int) async throws -> [ClientRoam]
+
     // Actions
+    /// Nil if the test hadn't finished when the app stopped checking.
+    func runTest(_ kind: DeviceTestKind, on target: DeviceTestTarget, input: String) async throws -> DeviceTestResult?
+    func locateSwitch(_ target: PortBounceTarget) async throws
+    func disconnectClient(macAddress: String, fromAP serial: String) async throws
     func rebootAP(serial: String) async throws
     func blinkAPLED(serial: String) async throws
     func disconnectAllClientsFromAP(serial: String) async throws

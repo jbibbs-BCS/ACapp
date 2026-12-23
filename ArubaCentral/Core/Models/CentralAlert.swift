@@ -99,6 +99,33 @@ struct CentralAlert: Codable, Identifiable, Equatable, Hashable {
     }
 }
 
+extension CentralAlert {
+    /// This alert after an action, without downloading the list again.
+    func with(status: String, clearedReason: String? = nil) -> CentralAlert {
+        CentralAlert(id: id, key: key, name: name, severity: severity, description: description,
+                     deviceSerial: deviceSerial, siteName: siteName, createdAt: createdAt,
+                     isCleared: status == "Cleared", category: category, deviceType: deviceType,
+                     priority: priority, status: status, clearedReason: clearedReason, updatedAt: updatedAt)
+    }
+}
+
+/// How long to set an alert aside.
+enum AlertDeferral: String, CaseIterable, Identifiable {
+    case hour = "For 1 Hour", tomorrow = "Until Tomorrow at 7 AM", week = "For 1 Week"
+
+    var id: String { rawValue }
+
+    func end(from now: Date = Date(), calendar: Calendar = .current) -> Date {
+        switch self {
+        case .hour: return now.addingTimeInterval(3_600)
+        case .week: return now.addingTimeInterval(7 * 86_400)
+        case .tomorrow:
+            let nextDay = calendar.date(byAdding: .day, value: 1, to: now) ?? now.addingTimeInterval(86_400)
+            return calendar.date(bySettingHour: 7, minute: 0, second: 0, of: nextDay) ?? nextDay
+        }
+    }
+}
+
 /// Reasons Central accepts when clearing an alert; raw values are the API's own strings.
 /// "Other" is left out because it calls for notes, which the app doesn't collect.
 enum AlertClearReason: String, CaseIterable, Identifiable, Encodable {
