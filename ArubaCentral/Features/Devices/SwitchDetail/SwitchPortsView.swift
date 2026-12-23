@@ -28,7 +28,7 @@ struct SwitchPortsView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    powerBar
+                    if bounceTarget?.platform.hasPortReadings ?? true { powerBar }
                     ForEach(faceplate.sections) { section in
                         sectionCard(section, showsTitle: faceplate.sections.count > 1)
                     }
@@ -286,23 +286,13 @@ private struct PortPanel: View {
                 LabeledContent("Traffic", value: "\(bytes(sent)) out, \(bytes(received)) in")
                     .font(.subheadline)
             }
+            if let poe = port.poeText { LabeledContent("PoE", value: poe).font(.subheadline) }
+            if let reason = port.errorReason { LabeledContent("Problem", value: reason).font(.subheadline) }
             if let power {
                 LabeledContent("Power", value: power.deniedCount > 0 ? "\(power.text), denied \(power.deniedCount) times" : power.text)
                     .font(.subheadline)
             }
-            PageLink(id: "trends-\(switchId)-\(port.portId)") {
-                TrendsView(source: .port(switchId: switchId, port: port.portId), name: "Port \(port.portId)", apiClient: apiClient)
-            } label: {
-                HStack {
-                    Label("Traffic and errors over time", systemImage: "chart.xyaxis.line")
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                }
-                .font(.subheadline)
-                .frame(minHeight: 32)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            if bounceTarget?.platform.hasPortReadings ?? true { trendsLink }
             if bounceTarget != nil {
                 HStack(spacing: 10) {
                     actionButton("Bounce Port", "arrow.trianglehead.2.clockwise") { onBounce(.link) }
@@ -313,6 +303,23 @@ private struct PortPanel: View {
         }
         .padding(18)
         .cardStyle()
+    }
+
+    private var trendsLink: some View {
+        let source = TrendSource.port(switchId: switchId, port: port.portId)
+        return PageLink(id: "trends-\(switchId)-\(port.portId)") {
+            TrendsView(source: source, charts: source.charts, name: "Port \(port.portId)", apiClient: apiClient)
+        } label: {
+            HStack {
+                Label("Traffic and errors over time", systemImage: "chart.xyaxis.line")
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .font(.subheadline)
+            .frame(minHeight: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func stepButton(_ label: String, _ image: String, _ offset: Int) -> some View {

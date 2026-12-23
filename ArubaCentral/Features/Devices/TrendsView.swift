@@ -30,20 +30,20 @@ struct TrendsView: View {
     @StateObject private var viewModel: TrendsViewModel
     @State private var chart: TrendChart
     @State private var period = TrendPeriod.day
-    private let source: TrendSource
+    private let charts: [TrendChart]
     private let name: String
 
-    init(source: TrendSource, name: String, apiClient: CentralAPIClientProtocol) {
-        self.source = source
+    init(source: TrendSource, charts: [TrendChart], name: String, apiClient: CentralAPIClientProtocol) {
+        self.charts = charts
         self.name = name
-        _chart = State(initialValue: source.charts[0])
+        _chart = State(initialValue: charts[0])
         _viewModel = StateObject(wrappedValue: TrendsViewModel(source: source, apiClient: apiClient))
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if source.charts.count > 1 { chartPicker }
+                if charts.count > 1 { chartPicker }
                 LoadStateView(state: viewModel.state, content: { card($0) }, retry: { Task { await load() } })
                     .frame(minHeight: 320)
             }
@@ -71,7 +71,7 @@ struct TrendsView: View {
     private var chartPicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(source.charts) { option in
+                ForEach(charts) { option in
                     FilterChip(label: option.rawValue, isSelected: option == chart) { chart = option }
                 }
             }
@@ -141,19 +141,24 @@ private struct TrendLines: View {
 /// The way from a device or site to its graphs.
 struct TrendsLinkCard: View {
     let source: TrendSource
+    var hasPortReadings = true
     let name: String
     let apiClient: CentralAPIClientProtocol
 
+    private var charts: [TrendChart] {
+        hasPortReadings ? source.charts : source.charts.filter { $0 != .traffic && $0 != .errors }
+    }
+
     var body: some View {
         PageLink(id: "trends-\(name)") {
-            TrendsView(source: source, name: name, apiClient: apiClient)
+            TrendsView(source: source, charts: charts, name: name, apiClient: apiClient)
         } label: {
             CardRow {
                 HStack(spacing: 12) {
                     IconTile(systemImage: "chart.xyaxis.line", color: .brandAccent)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Trends").font(.body.weight(.semibold))
-                        Text(source.charts.map(\.rawValue).joined(separator: ", "))
+                        Text(charts.map(\.rawValue).joined(separator: ", "))
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)

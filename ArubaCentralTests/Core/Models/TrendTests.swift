@@ -45,6 +45,19 @@ final class TrendTests: XCTestCase {
         XCTAssertEqual(reply.trend(for: .errors, from: port).series.first?.points.first?.value, 36)
     }
 
+    func testNumbersAsTextKeepTheirPlaceAfterAnEmptyOne() throws {
+        let reply = try decode(#"{"response":{"keys":["cpuUtilization","memoryUtilization","systemTemperature","poeAvailable","poeConsumption"],"switchMetrics":[{"samples":[{"data":["12","34","","740","91.5"],"timestamp":1797910200000}]}]}}"#)
+        XCTAssertEqual(reply.trend(for: .load, from: .networkSwitch(id: "S")).latest("CPU"), 12)
+        XCTAssertEqual(reply.trend(for: .power, from: .networkSwitch(id: "S")).latest("In use"), 91.5)
+    }
+
+    func testPortShowsPoEAndWhyItIsDown() throws {
+        let json = #"{"id":"SW1:1/1/7","operStatus":"Down","poeStatus":"Enabled","poeClass":"Class4","errorReason":"None"}"#
+        let port = try JSONDecoder().decode(SwitchInterface.self, from: Data(json.utf8))
+        XCTAssertEqual(port.poeText, "Enabled, class 4")
+        XCTAssertNil(port.errorReason)
+    }
+
     func testPortPowerKeepsTheNewestReading() throws {
         let json = #"[{"name":"SW1:1/1/7","powerDrawnInWatts":"5.0","timestamp":2},{"name":"1/1/7","powerDrawnInWatts":3,"timestamp":1}]"#
         let readings = try JSONDecoder().decode([PortPower].self, from: Data(json.utf8))

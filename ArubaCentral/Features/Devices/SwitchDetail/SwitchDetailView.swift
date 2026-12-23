@@ -98,7 +98,9 @@ private struct SwitchOverviewTab: View {
             VStack(spacing: 24) {
                 statusCard
                 FactCard(title: "Details", facts: facts)
-                TrendsLinkCard(source: .networkSwitch(id: sw.stackId ?? sw.serial), name: sw.name, apiClient: apiClient)
+                TrendsLinkCard(source: .networkSwitch(id: sw.stackId ?? sw.serial),
+                               hasPortReadings: PortBounceTarget(sw, vitals: vitals)?.platform.hasPortReadings ?? true,
+                               name: sw.name, apiClient: apiClient)
                 HistoryLinkCard(subject: HistorySubject(context: .networkSwitch, id: sw.serial, name: sw.name, siteName: sw.siteName),
                                 apiClient: apiClient)
                 if let site { SiteLinkCard(site: site) }

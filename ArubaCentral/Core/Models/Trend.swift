@@ -125,7 +125,8 @@ struct TrendReply: Decodable {
             if let number = try? c.decode(Double.self) {
                 values = [number]
             } else if let text = try? c.decode(String.self) {
-                values = text.split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) }
+                // Empty texts are kept, so the numbers after them stay under their own names.
+                values = text.split(separator: ",", omittingEmptySubsequences: false).map { Double($0.trimmingCharacters(in: .whitespaces)) }
             } else {
                 values = [nil]
             }
