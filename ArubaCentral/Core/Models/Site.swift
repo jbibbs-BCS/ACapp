@@ -10,6 +10,8 @@ struct Site: Codable, Identifiable, Equatable, Hashable {
     let upDeviceCount: Int  // good + fair devices (from devices.health.groups)
     let criticalAlertCount: Int
     let address: SiteAddress?
+    /// Why Central scored the site as it did; empty when nothing is wrong.
+    let reasons: [SiteHealthReason]
 
     var healthLevel: HealthLevel {
         switch healthPct {
@@ -24,13 +26,15 @@ struct Site: Codable, Identifiable, Equatable, Hashable {
     // Explicit init for tests and previews (API decoding uses init(from:) below)
     init(id: String, name: String, healthPct: Int,
          deviceCount: Int, clientCount: Int, alertCount: Int = 0,
-         upDeviceCount: Int? = nil, criticalAlertCount: Int = 0, address: SiteAddress? = nil) {
+         upDeviceCount: Int? = nil, criticalAlertCount: Int = 0, address: SiteAddress? = nil,
+         reasons: [SiteHealthReason] = []) {
         self.id = id; self.name = name; self.healthPct = healthPct
         self.deviceCount = deviceCount; self.clientCount = clientCount
         self.alertCount = alertCount
         self.upDeviceCount = upDeviceCount ?? deviceCount
         self.criticalAlertCount = criticalAlertCount
         self.address = address
+        self.reasons = reasons
     }
 }
 
@@ -61,7 +65,7 @@ extension Site {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, health, devices, clients, alerts, address
+        case id, health, devices, clients, alerts, address, reasons
         case name = "siteName"
     }
 
@@ -86,6 +90,7 @@ extension Site {
             $0.name?.caseInsensitiveCompare("Critical") == .orderedSame
         }?.count ?? 0
         address      = try? c.decode(SiteAddress.self, forKey: .address)
+        reasons      = ((try? c.decode([SiteHealthReason].self, forKey: .reasons)) ?? []).filter(\.isProblem)
     }
 
     func encode(to encoder: Encoder) throws {

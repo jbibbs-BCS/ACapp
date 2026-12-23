@@ -2,7 +2,7 @@ import SwiftUI
 
 struct DashboardView: View {
     @StateObject private var viewModel: DashboardViewModel
-    @StateObject private var locator = SiteLocator()
+    @ObservedObject private var locator = SiteLocator.shared
     @State private var showsHealthySites = false
     let onSelectTab: (AppTab) -> Void
     let onSettingsTapped: () -> Void

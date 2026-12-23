@@ -14,6 +14,9 @@ final class SiteLocator: ObservableObject {
         var coordinate: CLLocationCoordinate2D { .init(latitude: latitude, longitude: longitude) }
     }
 
+    /// Used by every screen, so each address is looked up and saved in one place.
+    static let shared = SiteLocator()
+
     typealias Lookup = (String) async throws -> CLLocationCoordinate2D?
 
     /// Keyed by site ID.

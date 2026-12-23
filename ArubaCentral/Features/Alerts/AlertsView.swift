@@ -2,24 +2,45 @@ import SwiftUI
 
 struct AlertsView: View {
     @ObservedObject var viewModel: AlertsViewModel
+
+    var body: some View {
+        NavigationStack { AlertList(viewModel: viewModel) }
+            .task { await viewModel.load() }
+    }
+}
+
+/// Open alerts at one site, reached from its page.
+struct SiteAlertsView: View {
+    @StateObject private var viewModel: AlertsViewModel
+
+    init(site: Site, apiClient: CentralAPIClientProtocol) {
+        _viewModel = StateObject(wrappedValue: AlertsViewModel(apiClient: apiClient, siteId: site.id))
+    }
+
+    var body: some View {
+        AlertList(viewModel: viewModel)
+            .navigationBarTitleDisplayMode(.inline)
+            .task { await viewModel.load() }
+    }
+}
+
+private struct AlertList: View {
+    @ObservedObject var viewModel: AlertsViewModel
     @State private var severityFilter: AlertSeverity?
     @State private var alertToClear: CentralAlert?
 
     var body: some View {
-        NavigationStack {
-            LoadStateView(
-                state: viewModel.alertsState,
-                content: { alerts in alertList(alerts.filter { !$0.isCleared }) },
-                retry: { Task { await viewModel.load() } }
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.appBackground)
-            .navigationTitle("Alerts")
-            .navigationDestination(for: CentralAlert.self) { alert in
-                LiveAlertDetailView(viewModel: viewModel, alert: alert)
-            }
+        LoadStateView(
+            state: viewModel.alertsState,
+            content: { alerts in alertList(alerts.filter { !$0.isCleared }) },
+            retry: { Task { await viewModel.load() } }
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.appBackground)
+        .navigationTitle("Alerts")
+        .navigationDestination(for: CentralAlert.self) { alert in
+            LiveAlertDetailView(viewModel: viewModel, alert: alert)
         }
-        .task { await viewModel.load() }
         .confirmationDialog("Why are you clearing this alert?",
                             isPresented: Binding(get: { alertToClear != nil }, set: { if !$0 { alertToClear = nil } }),
                             titleVisibility: .visible, presenting: alertToClear) { alert in

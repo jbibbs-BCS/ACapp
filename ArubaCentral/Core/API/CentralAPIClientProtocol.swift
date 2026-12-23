@@ -22,7 +22,7 @@ protocol CentralAPIClientProtocol: AnyObject {
     func fetchClientDetail(macAddress: String) async throws -> CentralClient
 
     // Alerts
-    func fetchAlerts(limit: Int, next: String?) async throws -> PaginatedResponse<CentralAlert>
+    func fetchAlerts(limit: Int, next: String?, siteId: String?) async throws -> PaginatedResponse<CentralAlert>
     func clearAlert(key: String, reason: AlertClearReason) async throws
 
     // Actions

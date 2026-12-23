@@ -75,7 +75,7 @@ struct SiteMapView: View {
                 StatText(value: site.clientCount.formatted(), label: "Clients")
             }
             HStack(spacing: 10) {
-                Button { openDirections(to: item) } label: {
+                Button { Directions.open(to: item.coordinate, name: site.name) } label: {
                     Label("Directions", systemImage: "location")
                         .frame(maxWidth: .infinity)
                 }
@@ -95,14 +95,5 @@ struct SiteMapView: View {
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
         .frame(maxWidth: 520)
-    }
-
-    private func openDirections(to item: LocatedSite) {
-        let destination = MKMapItem(
-            location: CLLocation(latitude: item.coordinate.latitude, longitude: item.coordinate.longitude),
-            address: nil
-        )
-        destination.name = item.entry.site.name
-        destination.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
     }
 }

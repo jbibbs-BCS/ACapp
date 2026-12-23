@@ -446,11 +446,14 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
 
     // MARK: - Alerts
 
-    func fetchAlerts(limit: Int = 100, next: String? = nil) async throws -> PaginatedResponse<CentralAlert> {
+    func fetchAlerts(limit: Int = 100, next: String? = nil,
+                     siteId: String? = nil) async throws -> PaginatedResponse<CentralAlert> {
+        var filter = "status in ('Active', 'Deferred')"
+        if let siteId { filter += " and siteId eq '\(odataEscaped(siteId))'" }
         // Central lists cleared alerts too. Unfiltered, a page of recent cleared ones hides open alerts.
         var queryItems: [URLQueryItem] = [
             .init(name: "limit", value: "\(limit)"),
-            .init(name: "filter", value: "status in ('Active', 'Deferred')")
+            .init(name: "filter", value: filter)
         ]
         if let next { queryItems.append(.init(name: "next", value: next)) }
         let request = try await buildRequest(path: "/network-notifications/v1/alerts", queryItems: queryItems)

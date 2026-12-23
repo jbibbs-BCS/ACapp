@@ -238,6 +238,20 @@ final class CentralAPIClientTests: XCTestCase {
         XCTAssertEqual(items?.first { $0.name == "filter" }?.value, "status in ('Active', 'Deferred')")
     }
 
+    func testFetchAlertsCanBeLimitedToASite() async throws {
+        let capture = RequestCapture()
+        MockURLProtocol.requestHandler = { request in
+            capture.record(request)
+            return Self.jsonResponse(for: request, json: #"{"items":[],"next":null}"#)
+        }
+        _ = try await sut.fetchAlerts(limit: 100, next: nil, siteId: "42'x")
+
+        let url = try XCTUnwrap(capture.request?.url)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(items?.first { $0.name == "filter" }?.value,
+                       "status in ('Active', 'Deferred') and siteId eq '42''x'")
+    }
+
     // MARK: - Asynchronous actions
 
     func testClearAlertAcceptsJSONResponse() async throws {

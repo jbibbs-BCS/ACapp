@@ -1,221 +1,279 @@
+import MapKit
 import SwiftUI
 
 struct SiteDetailView: View {
     @StateObject private var viewModel: SiteDetailViewModel
-
-    init(site: Site) {
-        _viewModel = StateObject(wrappedValue: SiteDetailViewModel(site: site,
-                                                                    apiClient: CentralAPIClient.placeholder))
-    }
+    @ObservedObject private var locator = SiteLocator.shared
+    private let apiClient: CentralAPIClientProtocol
 
     init(site: Site, apiClient: CentralAPIClientProtocol) {
         _viewModel = StateObject(wrappedValue: SiteDetailViewModel(site: site, apiClient: apiClient))
+        self.apiClient = apiClient
     }
+
+    private var site: Site { viewModel.site }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                hero
+                VStack(spacing: 24) {
+                    facts
+                    reasonsSection
+                    downSection
+                    everythingSection
+                }
+                .frame(maxWidth: 700)
+                .padding(.horizontal, 16)
+                .padding(.top, -Self.overlap)
+                .padding(.bottom, 24)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .ignoresSafeArea(edges: .top)
+        .background(Color.appBackground)
+        .navigationTitle(site.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // The name is already large in the picture below.
+            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+            if let coordinate = locator.coordinate(for: site) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Directions", systemImage: "location") { Directions.open(to: coordinate, name: site.name) }
+                }
+            }
+        }
+        .refreshable { await viewModel.refresh() }
+        .task { await viewModel.load() }
+        .task { await locator.locate([site]) }
+    }
+
+    // MARK: - Hero
+
+    private static let overlap: CGFloat = 40
+
+    private var hero: some View {
+        ZStack(alignment: .bottom) {
+            if let coordinate = locator.coordinate(for: site) {
+                Map(initialPosition: .camera(MapCamera(centerCoordinate: coordinate, distance: 750, heading: 0, pitch: 45)),
+                    interactionModes: [])
+                    .mapStyle(.imagery(elevation: .realistic))
+                    .safeAreaPadding(.bottom, Self.overlap)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+            } else {
+                LinearGradient(colors: [Color(light: 0x0047B9, dark: 0x0A3A8C), Color(light: 0x03225F, dark: 0x03143A)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.35), location: 0), .init(color: .black.opacity(0.05), location: 0.3),
+                .init(color: .black.opacity(0.55), location: 0.6), .init(color: .black.opacity(0.88), location: 0.85),
+            ], startPoint: .top, endPoint: .bottom)
+            HStack(alignment: .bottom, spacing: 14) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(site.name)
+                        .font(.largeTitle.bold())
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text([site.healthLevel.accessibilityLabel, site.address?.street].compactMap { $0 }.joined(separator: ", "))
+                        .font(.subheadline)
+                        .opacity(0.9)
+                }
+                Spacer(minLength: 0)
+                // Always the dark-mode status color, because the picture behind is always dark.
+                HealthRing(percent: site.healthPct, color: .healthColor(for: site.healthLevel),
+                           track: .white.opacity(0.25), textColor: .white)
+                    .environment(\.colorScheme, .dark)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: 700)
+            .padding(.horizontal, 20)
+            .padding(.bottom, Self.overlap + 22)
+        }
+        .frame(height: 340)
+        .clipped()
+        .animation(.easeInOut(duration: 0.35), value: locator.coordinate(for: site) == nil)
+    }
+
+    // MARK: - Facts
+
+    private var facts: some View {
+        HStack(spacing: 12) {
+            StatText(value: viewModel.downCount.map(String.init) ?? "\u{2013}", label: "Down", isBad: (viewModel.downCount ?? 0) > 0)
+            StatText(value: viewModel.upCount.map(String.init) ?? "\u{2013}", label: "Up")
+            StatText(value: site.clientCount.formatted(), label: "Clients")
+            StatText(value: "\(site.alertCount)", label: "Alerts", isBad: site.criticalAlertCount > 0)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 15)
+        .cardStyle(cornerRadius: 24)
+        .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
+    }
+
+    // MARK: - Why
+
+    @ViewBuilder
+    private var reasonsSection: some View {
+        if !site.reasons.isEmpty {
+            CardSection(title: reasonsTitle, items: site.reasons, id: \.self) { reason in
+                HStack(spacing: 12) {
+                    IconTile(systemImage: reason.systemImage, color: .healthColor(for: reason.level))
+                    Text(reason.title).font(.body.weight(.semibold))
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var reasonsTitle: String {
+        switch site.healthLevel {
+        case .critical: return "Why it\u{2019}s critical"
+        case .warning:  return "Why it needs attention"
+        case .good:     return "Worth watching"
+        }
+    }
+
+    // MARK: - Devices
+
+    private static let downLimit = 5
+
+    @ViewBuilder
+    private var downSection: some View {
+        switch viewModel.devicesState {
+        case .idle, .loading:
+            ProgressView().padding(.vertical, 12)
+        case .error(let error):
+            VStack(spacing: 10) {
+                Text(error.userMessage).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button("Try Again") { Task { await viewModel.load() } }.buttonStyle(.bordered)
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity)
+            .cardStyle()
+        case .loaded:
+            let down = viewModel.down
+            if !down.isEmpty {
+                VStack(alignment: .leading, spacing: 9) {
+                    CardSection(title: "Down now", items: Array(down.prefix(Self.downLimit)), id: \.id) { item in
+                        DeviceLink(item: item, onSelect: nil) {
+                            CardRow { DeviceRow(item: item, showsSite: false) }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if down.count > Self.downLimit {
+                        NavigationLink("Show all \(down.count)") {
+                            SiteDevicesView(title: "Down now", viewModel: viewModel) { $0.down }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 6)
+                        .frame(minHeight: 44)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Everything
+
+    private var everythingSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Everything here").font(.headline).padding(.horizontal, 6)
+            VStack(spacing: 0) {
+                NavigationLink { SiteDevicesView(title: "Access Points", viewModel: viewModel) { $0.accessPoints } } label: {
+                    summaryRow("Access Points", "wifi", upText(viewModel.accessPoints))
+                }
+                Divider().padding(.leading, 60)
+                NavigationLink { SiteDevicesView(title: "Switches", viewModel: viewModel) { $0.switches } } label: {
+                    summaryRow("Switches", "xserve", upText(viewModel.switches))
+                }
+                Divider().padding(.leading, 60)
+                NavigationLink { ClientsView(apiClient: apiClient, fixedSite: site.name) } label: {
+                    summaryRow("Clients", "person.2", "\(site.clientCount.formatted()) connected")
+                }
+                Divider().padding(.leading, 60)
+                NavigationLink { SiteAlertsView(site: site, apiClient: apiClient) } label: {
+                    summaryRow("Alerts", "bell", site.alertCount == 0 ? "None open" : "\(site.alertCount) open")
+                }
+            }
+            .buttonStyle(.plain)
+            .cardStyle()
+        }
+    }
+
+    private func upText(_ items: [DeviceItem]) -> String {
+        guard viewModel.devicesState.value != nil else { return "\u{2013}" }
+        let total = items.deviceCount
+        return total == 0 ? "None" : "\(items.upCount) of \(total) up"
+    }
+
+    private func summaryRow(_ title: String, _ image: String, _ detail: String) -> some View {
+        CardRow {
+            HStack(spacing: 12) {
+                IconTile(systemImage: image, color: .brandAccent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.body.weight(.semibold))
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+private extension SiteHealthReason {
+    var systemImage: String {
+        switch subject {
+        case .clients: return "person.2"
+        case .devices: return "wifi.exclamationmark"
+        case .alerts:  return "bell"
+        case .other:   return "exclamationmark.triangle"
+        }
+    }
+}
+
+/// Some of a site's devices as a full list. It reads the page's own model, so it stays current.
+struct SiteDevicesView: View {
+    let title: String
+    @ObservedObject var viewModel: SiteDetailViewModel
+    let items: (SiteDetailViewModel) -> [DeviceItem]
 
     var body: some View {
         List {
-            // Health header
-            Section {
-                SiteHealthHeaderView(site: viewModel.site)
-                    .listRowInsets(.init(top: 12, leading: 16, bottom: 12, trailing: 16))
-                    .listRowBackground(Color.appBackground)
-                    .listRowSeparator(.hidden)
+            ForEach(items(viewModel).groupedByStatus) { group in
+                Section("\(group.status.label) (\(group.items.count))") {
+                    ForEach(group.items) { item in
+                        DeviceLink(item: item, onSelect: nil) { DeviceRow(item: item, showsSite: false) }
+                    }
+                }
+                .listRowBackground(Color.cardBackground)
             }
-
-            apSection
-            switchSection
         }
-        .listStyle(.plain)
+        .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Color.appBackground)
-        .navigationTitle(viewModel.site.name)
+        .overlay {
+            if items(viewModel).isEmpty { ContentUnavailableView("Nothing to show", systemImage: "wifi.slash") }
+        }
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .task { await viewModel.load() }
         .refreshable { await viewModel.refresh() }
-    }
-
-    // MARK: - Sections
-
-    @ViewBuilder
-    private var apSection: some View {
-        Section {
-            switch viewModel.apsState {
-            case .idle, .loading:
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.appBackground)
-
-            case .loaded(let aps):
-                if aps.isEmpty {
-                    Text("No APs at this site")
-                        .foregroundStyle(.secondary)
-                        .listRowBackground(Color.appBackground)
-                } else {
-                    ForEach(aps) { ap in
-                        NavigationLink(value: ap) {
-                            BrandedDeviceRowView(name: ap.name, model: ap.model,
-                                                 status: ap.status, uptime: ap.uptime)
-                        }
-                        .listRowBackground(Color.cardBackground)
-                        .onAppear {
-                            if ap.id == aps.last?.id {
-                                Task { await viewModel.loadNextAPPage() }
-                            }
-                        }
-                    }
-                }
-
-            case .error(let error):
-                Text(error.userMessage)
-                    .foregroundStyle(Color.healthCritical)
-                    .font(.caption)
-                    .listRowBackground(Color.appBackground)
-            }
-        } header: {
-            Text("Access Points")
-                .font(.caption.weight(.semibold))
-                .tracking(1.0)
-                .textCase(.uppercase)
-                .foregroundStyle(Color.secondary)
-                .padding(.top, 8)
-        }
-    }
-
-    @ViewBuilder
-    private var switchSection: some View {
-        Section {
-            switch viewModel.switchesState {
-            case .idle, .loading:
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.appBackground)
-
-            case .loaded(let switches):
-                if switches.isEmpty {
-                    Text("No switches at this site")
-                        .foregroundStyle(.secondary)
-                        .listRowBackground(Color.appBackground)
-                } else {
-                    let entries = switches.groupedIntoStacks()
-                    ForEach(entries) { entry in
-                        Group {
-                            switch entry {
-                            case .standalone(let sw):
-                                NavigationLink(value: sw) {
-                                    BrandedDeviceRowView(name: sw.name, model: sw.model,
-                                                         status: sw.status, uptime: sw.uptime)
-                                }
-                            case .stack(let stack):
-                                NavigationLink(value: stack.representative) {
-                                    StackRowView(stack: stack)
-                                }
-                            }
-                        }
-                        .listRowBackground(Color.cardBackground)
-                        .onAppear {
-                            if entry.id == entries.last?.id {
-                                Task { await viewModel.loadNextSwitchPage() }
-                            }
-                        }
-                    }
-                }
-
-            case .error(let error):
-                Text(error.userMessage)
-                    .foregroundStyle(Color.healthCritical)
-                    .font(.caption)
-                    .listRowBackground(Color.appBackground)
-            }
-        } header: {
-            Text("Switches")
-                .font(.caption.weight(.semibold))
-                .tracking(1.0)
-                .textCase(.uppercase)
-                .foregroundStyle(Color.secondary)
-                .padding(.top, 4)
-        }
-    }
-}
-
-// MARK: - Branded device row
-
-private struct BrandedDeviceRowView: View {
-    let name: String
-    let model: String
-    let status: DeviceStatus
-    let uptime: Int?
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name)
-                    .font(.headline)
-                Text(model)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                if let uptime {
-                    Text("Up \(UptimeText.short(uptime))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            DeviceStatusBadge(status: status)
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(name), \(model), \(status.longLabel.lowercased())")
-    }
-}
-
-// MARK: - DeviceRowView kept for DevicesView compatibility
-
-struct DeviceRowView: View {
-    let name: String
-    let model: String
-    let status: DeviceStatus
-    let uptime: Int?
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name)
-                    .font(.headline)
-                HStack(spacing: 8) {
-                    Text(model)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                    if let uptime {
-                        Text("Up \(UptimeText.short(uptime))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Spacer()
-            DeviceStatusBadge(status: status)
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(name), \(model), \(status.longLabel.lowercased())")
-    }
-}
-
-// MARK: - Placeholder for environment init
-
-private extension CentralAPIClient {
-    static var placeholder: CentralAPIClient {
-        CentralAPIClient(authManager: AuthTokenManager(),
-                         baseURL: CentralRegion.defaultRegion.baseURL)
     }
 }
 
 #Preview {
     NavigationStack {
         SiteDetailView(
-            site: Site(id: "s1", name: "HQ Campus", healthPct: 90,
-                       deviceCount: 28, clientCount: 310),
+            site: Site(id: "s1", name: "HQ Campus", healthPct: 46, deviceCount: 28, clientCount: 310, alertCount: 3,
+                       criticalAlertCount: 1,
+                       address: SiteAddress(address: "55 Music Concourse Dr", city: "San Francisco", state: "CA",
+                                            zipCode: "94118", country: "US"),
+                       reasons: [SiteHealthReason(level: .critical, code: "CLIENT_HEALTH_POOR", count: 62)]),
             apiClient: PreviewMockClient()
         )
+        .networkDestinations(apiClient: PreviewMockClient())
     }
 }

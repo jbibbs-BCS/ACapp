@@ -3,10 +3,9 @@ import XCTest
 
 @MainActor
 final class SiteDetailViewModelTests: XCTestCase {
-
-    var mockClient: MockCentralAPIClient!
-    var sut: SiteDetailViewModel!
-    let site = Site(id: "s1", name: "HQ", healthPct: 90, deviceCount: 3, clientCount: 50)
+    private var mockClient: MockCentralAPIClient!
+    private var sut: SiteDetailViewModel!
+    private let site = Site(id: "s1", name: "HQ", healthPct: 90, deviceCount: 3, clientCount: 50)
 
     override func setUp() {
         super.setUp()
@@ -14,157 +13,58 @@ final class SiteDetailViewModelTests: XCTestCase {
         sut = SiteDetailViewModel(site: site, apiClient: mockClient)
     }
 
-    override func tearDown() {
-        sut = nil
-        mockClient = nil
-        super.tearDown()
-    }
-
-    // MARK: - Initial state
-
-    func testInitialAPsStateIsIdle() {
-        if case .idle = sut.apsState { } else {
-            XCTFail("Expected idle")
-        }
-    }
-
-    func testInitialSwitchesStateIsIdle() {
-        if case .idle = sut.switchesState { } else {
-            XCTFail("Expected idle")
-        }
-    }
-
-    // MARK: - load()
-
-    func testLoadFetchesAPsForSite() async {
-        let aps = [makeAP(serial: "AP1"), makeAP(serial: "AP2")]
-        mockClient.apsResult = .success(PaginatedResponse.of(aps))
-        mockClient.switchesResult = .success(.empty())
+    func testLoadsOnlyThisSitesDevicesAndCountsThem() async {
+        mockClient.apsResult = .success(.of([makeAP("AP1", .up), makeAP("AP2", .down), makeAP("AP3", .unknown)]))
+        mockClient.switchesResult = .success(.of([makeSW("M1", .up), makeSW("M2", .down)]))
+        XCTAssertNil(sut.downCount, "Not zero before anything has loaded")
 
         await sut.load()
 
-        guard case .loaded(let result) = sut.apsState else {
-            return XCTFail("Expected loaded")
-        }
-        XCTAssertEqual(result.count, 2)
         XCTAssertEqual(mockClient.lastSiteFilter, "HQ")
+        XCTAssertEqual(sut.accessPoints.count, 3)
+        XCTAssertEqual(sut.switches.count, 1, "The stack is one row")
+        XCTAssertEqual(sut.downCount, 2)
+        XCTAssertEqual(sut.upCount, 2)
+        XCTAssertEqual(sut.down.map(\.name), ["AP2", "Stack"])
     }
 
-    func testLoadFetchesSwitchesForSite() async {
-        mockClient.apsResult = .success(.empty())
-        let switches = [makeSW(serial: "SW1")]
-        mockClient.switchesResult = .success(PaginatedResponse.of(switches))
-
+    func testReadsEveryPage() async {
+        mockClient.queuedAPsResults = [
+            .success(PaginatedResponse(items: [makeAP("AP1", .up)], total: 2, next: "2")),
+            .success(.of([makeAP("AP2", .up)])),
+        ]
         await sut.load()
-
-        guard case .loaded(let result) = sut.switchesState else {
-            return XCTFail("Expected loaded")
-        }
-        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(sut.accessPoints.map(\.name), ["AP1", "AP2"])
     }
 
-    func testLoadSetsAPsErrorOnFailure() async {
+    func testFirstFailureShowsAndLaterOnesKeepTheDevices() async {
         mockClient.apsResult = .failure(.serverError(503))
-        mockClient.switchesResult = .success(.empty())
-
         await sut.load()
+        XCTAssertEqual(sut.devicesState.error, .serverError(503))
 
-        guard case .error(let error) = sut.apsState else {
-            return XCTFail("Expected error")
-        }
-        XCTAssertEqual(error, .serverError(503))
+        mockClient.apsResult = .success(.of([makeAP("AP1", .up)]))
+        await sut.load()
+        mockClient.apsResult = .failure(.networkError)
+        await sut.load()
+        XCTAssertEqual(sut.accessPoints.count, 1)
     }
 
-    // MARK: - Pagination
-
-    func testLoadNextAPPageAppendsItems() async {
-        let firstPage  = (0..<100).map { makeAP(serial: "AP\($0)") }
-        let secondPage = (100..<150).map { makeAP(serial: "AP\($0)") }
-
-        mockClient.apsResult = .success(PaginatedResponse(items: firstPage, total: 150, next: "page2"))
-        mockClient.switchesResult = .success(.empty())
-        await sut.load()
-
-        mockClient.apsResult = .success(PaginatedResponse(items: secondPage, total: 150, next: nil))
-        await sut.loadNextAPPage()
-
-        guard case .loaded(let result) = sut.apsState else {
-            return XCTFail("Expected loaded")
-        }
-        XCTAssertEqual(result.count, 150)
-    }
-
-    func testLoadNextAPPageDoesNothingWhenNoMore() async {
-        let aps = [makeAP(serial: "AP1")]
-        mockClient.apsResult = .success(PaginatedResponse.of(aps))
-        mockClient.switchesResult = .success(.empty())
-        await sut.load()
-
-        let callsBefore = mockClient.fetchAPsCallCount
-        await sut.loadNextAPPage()
-        XCTAssertEqual(mockClient.fetchAPsCallCount, callsBefore,
-                       "Should not fetch when hasMore is false")
-    }
-
-    func testLoadNextSwitchPageAppendsItems() async {
-        let firstPage  = (0..<100).map { makeSW(serial: "SW\($0)") }
-        let secondPage = (100..<120).map { makeSW(serial: "SW\($0)") }
-
-        mockClient.apsResult = .success(.empty())
-        mockClient.switchesResult = .success(PaginatedResponse(items: firstPage, total: 120, next: "page2"))
-        await sut.load()
-
-        mockClient.switchesResult = .success(PaginatedResponse(items: secondPage, total: 120, next: nil))
-        await sut.loadNextSwitchPage()
-
-        guard case .loaded(let result) = sut.switchesState else {
-            return XCTFail("Expected loaded")
-        }
-        XCTAssertEqual(result.count, 120)
-    }
-
-    func testReturningKeepsAListScrolledPastItsFirstPage() async {
-        mockClient.apsResult = .success(PaginatedResponse(items: [makeAP(serial: "AP1")], total: 2, next: "page2"))
-        await sut.load()
-        mockClient.apsResult = .success(.of([makeAP(serial: "AP2")]))
-        await sut.loadNextAPPage()
-        let callsBefore = mockClient.fetchAPsCallCount
-
-        await sut.load()
-
-        XCTAssertEqual(sut.apsState.value?.map(\.serial), ["AP1", "AP2"])
-        XCTAssertEqual(mockClient.fetchAPsCallCount, callsBefore)
-    }
-
-    // MARK: - refresh()
-
-    func testRefreshResetsCursorAndReloads() async {
-        let firstBatch = [makeAP(serial: "OLD")]
-        mockClient.apsResult = .success(PaginatedResponse.of(firstBatch))
-        mockClient.switchesResult = .success(.empty())
-        await sut.load()
-
-        let freshBatch = [makeAP(serial: "NEW")]
-        mockClient.apsResult = .success(PaginatedResponse.of(freshBatch))
+    func testRefreshRenewsTheHealthScore() async {
+        mockClient.sitesResult = .success([
+            Site(id: "other", name: "Other", healthPct: 5, deviceCount: 1, clientCount: 1),
+            Site(id: "s1", name: "HQ", healthPct: 42, deviceCount: 3, clientCount: 60),
+        ])
         await sut.refresh()
-
-        guard case .loaded(let result) = sut.apsState else {
-            return XCTFail("Expected loaded")
-        }
-        XCTAssertEqual(result[0].serial, "NEW")
+        XCTAssertEqual(sut.site.healthPct, 42)
     }
 
-    // MARK: - Helpers
-
-    private func makeAP(serial: String) -> AccessPoint {
-        AccessPoint(serial: serial, name: serial, model: "AP-635",
-                    status: .up, ipAddress: nil, macAddress: "aa:bb:cc:dd:ee:ff",
-                    firmware: nil, uptime: nil, site: "HQ", clientCount: 0)
+    private func makeAP(_ serial: String, _ status: DeviceStatus) -> AccessPoint {
+        AccessPoint(serial: serial, name: serial, model: "AP-635", status: status, ipAddress: nil,
+                    macAddress: "", firmware: nil, uptime: nil, site: "HQ", clientCount: 0)
     }
 
-    private func makeSW(serial: String) -> CentralSwitch {
-        CentralSwitch(serial: serial, name: serial, model: "6300M",
-                      status: .up, ipAddress: nil, macAddress: nil,
-                      firmware: nil, uptime: nil, site: "HQ", stackId: nil)
+    private func makeSW(_ serial: String, _ status: DeviceStatus) -> CentralSwitch {
+        CentralSwitch(serial: serial, name: "Stack", model: "6300M", status: status, ipAddress: nil,
+                      macAddress: nil, firmware: nil, uptime: nil, site: "HQ", stackId: "S1")
     }
 }

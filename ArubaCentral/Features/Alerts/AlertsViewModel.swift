@@ -7,6 +7,8 @@ final class AlertsViewModel: ObservableObject {
     @Published var actionError: APIError? = nil
 
     private let client: CentralAPIClientProtocol
+    /// Limits the list to one site.
+    private let siteId: String?
     private let pageSize = 100
     private var nextCursor: String? = nil
     @Published private var hasMore = false
@@ -18,8 +20,9 @@ final class AlertsViewModel: ObservableObject {
         return alerts.filter { !$0.isCleared }.count
     }
 
-    init(apiClient: CentralAPIClientProtocol) {
+    init(apiClient: CentralAPIClientProtocol, siteId: String? = nil) {
         self.client = apiClient
+        self.siteId = siteId
     }
 
     /// The loaded copy of an alert, which reflects an acknowledge; the given one if it isn't loaded.
@@ -91,7 +94,7 @@ final class AlertsViewModel: ObservableObject {
 
     private func fetchAlerts(next: String?, appending: Bool, quietly: Bool = false) async {
         do {
-            let page = try await client.fetchAlerts(limit: pageSize, next: next)
+            let page = try await client.fetchAlerts(limit: pageSize, next: next, siteId: siteId)
             self.nextCursor = page.next
             self.hasMore    = page.hasMore
 

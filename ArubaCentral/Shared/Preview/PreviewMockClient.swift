@@ -124,7 +124,7 @@ final class PreviewMockClient: CentralAPIClientProtocol {
 
     // MARK: - Alerts
 
-    func fetchAlerts(limit: Int, next: String?) async throws -> PaginatedResponse<CentralAlert> {
+    func fetchAlerts(limit: Int, next: String?, siteId: String?) async throws -> PaginatedResponse<CentralAlert> {
         let now = Date()
         let alerts: [CentralAlert] = [
             CentralAlert(id: "a1", name: "AP Down",

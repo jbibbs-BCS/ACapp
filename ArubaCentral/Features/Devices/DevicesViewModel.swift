@@ -57,6 +57,36 @@ enum DeviceItem: Identifiable {
         }
     }
 
+    /// Physical devices offline: a stack counts each member.
+    var downCount: Int {
+        switch self {
+        case .ap, .switch_:  return status == .down ? 1 : 0
+        case .stack(let s):  return s.members.filter { $0.status == .down }.count
+        }
+    }
+
+    /// Physical devices online, counted the same way. Unknown ones are in neither count.
+    var upCount: Int {
+        switch self {
+        case .ap, .switch_:  return status == .up ? 1 : 0
+        case .stack(let s):  return s.members.filter { $0.status == .up }.count
+        }
+    }
+
+    var deviceCount: Int {
+        if case .stack(let s) = self { return s.memberCount }
+        return 1
+    }
+
+    /// What opening this row leads to.
+    var target: SearchResult {
+        switch self {
+        case .ap(let ap):      return .ap(ap)
+        case .switch_(let sw): return .switch_(sw)
+        case .stack(let s):    return .switch_(s.representative)
+        }
+    }
+
     var uptime: Int? {
         switch self {
         case .ap(let ap):      return ap.uptime
@@ -73,7 +103,6 @@ enum DeviceItem: Identifiable {
         }
     }
 
-    /// Convenience for filter comparisons in tests
     var deviceType: DeviceFilterType {
         switch self {
         case .ap:      return .ap
@@ -83,27 +112,106 @@ enum DeviceItem: Identifiable {
     }
 }
 
+// MARK: - Filter
+
+struct DeviceFilter: Equatable {
+    var site: String?
+    var type = DeviceFilterType.all
+    var onlyDown = false
+
+    func includes(_ item: DeviceItem) -> Bool {
+        (site == nil || item.siteName == site)
+            && (type == .all || item.deviceType == type)
+            && (!onlyDown || item.downCount > 0)
+    }
+}
+
+struct DeviceGroup: Identifiable {
+    let status: DeviceStatus
+    let items: [DeviceItem]
+
+    var id: String { status.rawValue }
+}
+
+extension Array where Element == DeviceItem {
+    var downCount: Int { reduce(0) { $0 + $1.downCount } }
+    var upCount: Int { reduce(0) { $0 + $1.upCount } }
+    var deviceCount: Int { reduce(0) { $0 + $1.deviceCount } }
+
+    /// Problems first, then anything unknown, then everything working.
+    var groupedByStatus: [DeviceGroup] {
+        [DeviceStatus.down, .unknown, .up].compactMap { status in
+            let items = filter { $0.status == status }
+            return items.isEmpty ? nil : DeviceGroup(status: status, items: items)
+        }
+    }
+}
+
+// MARK: - Loading
+
+@MainActor
+enum DeviceList {
+    private static let pageSize = 1_000
+    // Same bound as the search paginators (A-4): never follow a `next` cursor forever.
+    private static let maxPages = 50
+
+    /// Every AP and switch, stacks as one item, each kind in natural name order.
+    static func load(from client: CentralAPIClientProtocol, site: String? = nil) async throws -> [DeviceItem] {
+        async let allAPs = fetchAPs(client, site)
+        async let allSwitches = fetchSwitches(client, site)
+        let (aps, switches) = try await (allAPs, allSwitches)
+        let switchItems = switches.groupedIntoStacks().map { entry -> DeviceItem in
+            switch entry {
+            case .standalone(let sw): return .switch_(sw)
+            case .stack(let stack):   return .stack(stack)
+            }
+        }
+        return byName(aps.map { .ap($0) }) + byName(switchItems)
+    }
+
+    private static func byName(_ items: [DeviceItem]) -> [DeviceItem] {
+        items.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private static func fetchAPs(_ client: CentralAPIClientProtocol, _ site: String?) async throws -> [AccessPoint] {
+        var all: [AccessPoint] = []
+        var cursor: String?
+        var pages = 0
+        repeat {
+            let page = try await client.fetchAPs(site: site, search: nil, limit: pageSize, next: cursor)
+            all.append(contentsOf: page.items)
+            cursor = page.hasMore ? page.next : nil
+            pages += 1
+        } while cursor != nil && pages < maxPages
+        return all
+    }
+
+    private static func fetchSwitches(_ client: CentralAPIClientProtocol, _ site: String?) async throws -> [CentralSwitch] {
+        var all: [CentralSwitch] = []
+        var cursor: String?
+        var pages = 0
+        repeat {
+            let page = try await client.fetchSwitches(site: site, search: nil, limit: pageSize, next: cursor)
+            all.append(contentsOf: page.items)
+            cursor = page.hasMore ? page.next : nil
+            pages += 1
+        } while cursor != nil && pages < maxPages
+        return all
+    }
+}
+
 // MARK: - DevicesViewModel
 
 @MainActor
 final class DevicesViewModel: ObservableObject {
+    /// Every device. Filtering happens on the way to the screen, so it needs no download.
     @Published private(set) var devicesState: LoadState<[DeviceItem]> = .idle
-    @Published var filterType: DeviceFilterType = .all {
-        didSet { applyFilter() }
-    }
-    @Published var selectedSite: String? = nil
 
     let apiClient: CentralAPIClientProtocol
-    private var allItems: [DeviceItem] = []
-    private let pageSize = 1_000
-    // Same bound as the search paginators (A-4): never follow a `next` cursor forever.
-    private let maxPages = 50
 
     init(apiClient: CentralAPIClientProtocol) {
         self.apiClient = apiClient
     }
-
-    // MARK: - Load
 
     /// Runs each time the screen appears: shows a spinner only when there is nothing to show yet.
     func load() async {
@@ -117,25 +225,7 @@ final class DevicesViewModel: ObservableObject {
 
     private func fetch(quietly: Bool) async {
         do {
-            async let allAPs      = fetchAllAPs()
-            async let allSwitches = fetchAllSwitches()
-            let (aps, switches) = try await (allAPs, allSwitches)
-
-            // Build list: APs first, then switches — stacked members collapsed into one row per stack.
-            var items: [DeviceItem] = aps.map { .ap($0) }
-            var switchItems: [DeviceItem] = []
-            for entry in switches.groupedIntoStacks() {
-                switch entry {
-                case .standalone(let sw): switchItems.append(.switch_(sw))
-                case .stack(let stack):   switchItems.append(.stack(stack))
-                }
-            }
-            // Sort switches by hostname (natural order, e.g. SW-2 before SW-10).
-            switchItems.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            items.append(contentsOf: switchItems)
-
-            allItems = items
-            applyFilter()
+            devicesState = .loaded(try await DeviceList.load(from: apiClient))
         } catch let error as APIError {
             devicesState.fail(error, quietly: quietly)
         } catch {
@@ -143,54 +233,20 @@ final class DevicesViewModel: ObservableObject {
         }
     }
 
-    private func fetchAllAPs() async throws -> [AccessPoint] {
-        var all: [AccessPoint] = []
-        var cursor: String?
-        var pages = 0
-        repeat {
-            let page = try await apiClient.fetchAPs(site: selectedSite, search: nil,
-                                                    limit: pageSize, next: cursor)
-            all.append(contentsOf: page.items)
-            cursor = page.hasMore ? page.next : nil
-            pages += 1
-        } while cursor != nil && pages < maxPages
-        return all
+    /// Sites with devices, for the site picker. Counts follow the type filter but not the others.
+    func siteOptions(type: DeviceFilterType) -> [SiteOption] {
+        let items = (devicesState.value ?? []).filter { DeviceFilter(type: type).includes($0) }
+        return Dictionary(grouping: items.filter { $0.siteName != nil }, by: { $0.siteName! })
+            .map { SiteOption(name: $0.key, count: $0.value.deviceCount, down: $0.value.downCount) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
-
-    private func fetchAllSwitches() async throws -> [CentralSwitch] {
-        var all: [CentralSwitch] = []
-        var cursor: String?
-        var pages = 0
-        repeat {
-            let page = try await apiClient.fetchSwitches(site: selectedSite, search: nil,
-                                                         limit: pageSize, next: cursor)
-            all.append(contentsOf: page.items)
-            cursor = page.hasMore ? page.next : nil
-            pages += 1
-        } while cursor != nil && pages < maxPages
-        return all
-    }
-
-    // MARK: - Phase 10 helpers
 
     func devices(forSite siteID: String) -> [DeviceItem] {
-        allItems.filter { $0.siteName == siteID }
+        (devicesState.value ?? []).filter { $0.siteName == siteID }
     }
 
     func device(withSerial serial: String) -> DeviceItem? {
         // For a stack, `serial` is the representative (conductor) serial.
-        allItems.first { $0.serial == serial }
-    }
-
-    // MARK: - Private
-
-    private func applyFilter() {
-        let filtered: [DeviceItem]
-        switch filterType {
-        case .all:     filtered = allItems
-        case .ap:      filtered = allItems.filter { $0.deviceType == .ap }
-        case .switch_: filtered = allItems.filter { $0.deviceType == .switch_ }
-        }
-        devicesState = .loaded(filtered)
+        devicesState.value?.first { $0.serial == serial }
     }
 }
