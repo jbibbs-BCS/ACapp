@@ -47,6 +47,13 @@ final class SearchViewModel: ObservableObject {
         }
     }
 
+    /// Searches for a scanned code if it names a known device or client.
+    func accept(scanned code: String) -> Bool {
+        guard let match = DeviceCode.candidates(in: code).first(where: { !index.matches(for: $0).isEmpty }) else { return false }
+        query = match
+        return true
+    }
+
     func refresh() async {
         apiClient.expireCache(containing: nil)
         loadedAt = nil

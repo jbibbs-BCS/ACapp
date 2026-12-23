@@ -44,7 +44,7 @@ final class DashboardViewModel: ObservableObject {
         do {
             let sites = try await client.fetchSiteHealth()
             sitesState = .loaded(sites.filter { !hiddenSiteNames.contains($0.name.lowercased()) })
-            updatedAt = now()
+            updatedAt = client.savedCopyDate ?? now()
         } catch let error as APIError {
             sitesState.fail(error, quietly: quietly)
             return

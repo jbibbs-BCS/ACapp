@@ -45,7 +45,7 @@ final class SettingsViewModel: ObservableObject {
         // Connection) has to sign in with the ones just saved.
         keychain.delete(for: .accessToken)
         keychain.delete(for: .tokenExpiry)
-        client.expireCache(containing: nil)
+        client.forgetEverything()
         connectionTestResult = .idle
     }
 

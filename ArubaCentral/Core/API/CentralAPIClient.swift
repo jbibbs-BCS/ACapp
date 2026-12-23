@@ -15,6 +15,10 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     /// Central allows 10 calls a second for the whole account. Half is left for everyone else.
     var maxCallsPerSecond = 5
 
+    /// When the oldest saved answer now on screen was fetched. Nil once Central answers again.
+    @Published private(set) var savedCopyDate: Date?
+    /// Nil keeps nothing on disk.
+    private let offline: OfflineStore?
     private let usage: APIUsage
     private let now: () -> Date
     private var recentCalls: [Date] = []
@@ -37,8 +41,10 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
          session: URLSession = .shared,
          baseURL: URL? = nil,
          usage: APIUsage = .shared,
+         offline: OfflineStore? = nil,
          now: @escaping () -> Date = Date.init) {
         self.usage = usage
+        self.offline = offline
         self.now = now
         self.authManager = authManager
         self.session = session
@@ -57,7 +63,13 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         // attacker-influenced value could ever aim the client (and its Bearer token) elsewhere.
         guard CentralRegion.all.contains(where: { $0.baseURL == url }) else { return }
         baseURL = url
+        forgetEverything()
+    }
+
+    func forgetEverything() {
         expireCache(containing: nil)
+        offline?.removeAll()
+        savedCopyDate = nil
     }
 
     func expireCache(containing fragment: String?) {
@@ -107,19 +119,17 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         }
         if !queryItems.isEmpty { components.queryItems = queryItems }
         guard let url = components.url else { throw APIError.invalidRequest }
-        var request = URLRequest(url: url)
-        do {
-            let token = try await authManager.validToken()
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        } catch is KeychainError {
-            throw APIError.unauthorized
-        }
-        return request
+        return URLRequest(url: url)
     }
 
     /// Every call to Central goes through here: counted, and paced so this app can't use up the
     /// account's calls per second.
-    private func send(_ request: URLRequest) async throws -> (data: Data, http: HTTPURLResponse) {
+    private func send(_ unsigned: URLRequest) async throws -> (data: Data, http: HTTPURLResponse) {
+        var request = unsigned
+        // Signed here rather than when built, so a reused or saved answer needs no sign-in.
+        if request.value(forHTTPHeaderField: "Authorization") == nil {
+            request.setValue("Bearer \(try await authManager.validToken())", forHTTPHeaderField: "Authorization")
+        }
         while recentCalls.count >= maxCallsPerSecond {
             let wait = 1 - now().timeIntervalSince(recentCalls[0])
             guard wait > 0, wait <= 1 else {      // over 1 means the clock was set back
@@ -133,12 +143,14 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
         usage.read(http)
+        if savedCopyDate != nil { savedCopyDate = nil }
         return (data, http)
     }
 
     /// `maxAge` lets a recent answer to the same question be reused, and lets two pages asking at
-    /// once share one call. Zero always asks.
-    private func perform<T: Decodable>(_ request: URLRequest, maxAge: TimeInterval = 0) async throws -> T {
+    /// once share one call. Zero always asks. `keepsCopy` saves the answer for use without a connection.
+    private func perform<T: Decodable>(_ request: URLRequest, maxAge: TimeInterval = 0,
+                                       keepsCopy: Bool = false) async throws -> T {
         guard maxAge > 0, let url = request.url else { return try decode(try await load(request)) }
         if let reply = replies[url], now().timeIntervalSince(reply.date) < maxAge {
             usage.recordSaved()
@@ -146,7 +158,11 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         }
         if let running = inFlight[url] {
             usage.recordSaved()
-            return try decode(try await running.value)
+            do {
+                return try decode(try await running.value)
+            } catch {
+                return try savedAnswer(for: url, allowed: keepsCopy, after: error)
+            }
         }
         // Its own task, so leaving the page doesn't throw away an answer already on its way.
         let task = Task { try await load(request) }
@@ -156,7 +172,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
             data = try await task.value
         } catch {
             if inFlight[url] == task { inFlight[url] = nil }
-            throw error
+            return try savedAnswer(for: url, allowed: keepsCopy, after: error)
         }
         let value: T
         do {
@@ -170,7 +186,17 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
             inFlight[url] = nil
             replies = replies.filter { now().timeIntervalSince($0.value.date) < MaxAge.vlans }
             replies[url] = Reply(data: data, date: now())
+            if keepsCopy { offline?.save(data, for: url) }
         }
+        return value
+    }
+
+    /// The copy on disk if there was no connection. Any other failure is passed on, so that old
+    /// data never hides a refusal.
+    private func savedAnswer<T: Decodable>(for url: URL, allowed: Bool, after error: Error) throws -> T {
+        guard allowed, (error as? APIError) == .networkError, let copy = offline?.copy(for: url),
+              let value: T = try? decode(copy.data) else { throw error }
+        savedCopyDate = min(savedCopyDate ?? copy.date, copy.date)
         return value
     }
 
@@ -393,7 +419,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
                 .init(name: "offset", value: "0")
             ]
         )
-        let response: SiteHealthListResponse = try await perform(request, maxAge: MaxAge.status)
+        let response: SiteHealthListResponse = try await perform(request, maxAge: MaxAge.status, keepsCopy: true)
         return response.items
     }
 
@@ -407,7 +433,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         if let site { filters.append("siteName eq '\(odataEscaped(site))'") }
         if !filters.isEmpty { queryItems.append(.init(name: "filter", value: filters.joined(separator: " and "))) }
         let request = try await buildRequest(path: "/network-monitoring/v1/aps", queryItems: queryItems)
-        let response: APListResponse = try await perform(request, maxAge: MaxAge.lists)
+        let response: APListResponse = try await perform(request, maxAge: MaxAge.lists, keepsCopy: true)
         return PaginatedResponse(items: response.items, total: nil, next: response.next)
     }
 
@@ -458,7 +484,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         if let site { filters.append("siteName eq '\(odataEscaped(site))'") }
         if !filters.isEmpty { queryItems.append(.init(name: "filter", value: filters.joined(separator: " and "))) }
         let request = try await buildRequest(path: "/network-monitoring/v1/switches", queryItems: queryItems)
-        let response: SwitchListResponse = try await perform(request, maxAge: MaxAge.lists)
+        let response: SwitchListResponse = try await perform(request, maxAge: MaxAge.lists, keepsCopy: true)
         return PaginatedResponse(items: response.items, total: nil, next: response.next)
     }
 
@@ -482,6 +508,45 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         let request = try await buildRequest(path: "/network-monitoring/v1/switches/\(try pathSegment(serial))/vlans")
         let response: VLANListResponse = try await perform(request, maxAge: MaxAge.vlans)
         return response.items
+    }
+
+    func fetchPortPower(serial: String) async throws -> [PortPower] {
+        let request = try await buildRequest(path: "/network-monitoring/v1/switches/\(try pathSegment(serial))/interface-poe")
+        let response: PortPowerResponse = try await perform(request, maxAge: MaxAge.status)
+        return response.items
+    }
+
+    func fetchTrend(_ chart: TrendChart, from source: TrendSource, period: TrendPeriod) async throws -> Trend {
+        // To the last five minutes, which is how often Central samples.
+        let end = Date(timeIntervalSince1970: (now().timeIntervalSince1970 / 300).rounded(.down) * 300)
+        let start = end.addingTimeInterval(-Double(period.rawValue) * 3_600)
+        let from = start.formatted(.iso8601), to = end.formatted(.iso8601)
+        let filter = URLQueryItem(name: "filter", value: "timestamp gt \(from) and timestamp lt \(to)")
+        let path: String
+        var queryItems = [filter]
+        switch (source, chart) {
+        case (.site(let id), _):
+            path = "/clients-trend"
+            queryItems = [.init(name: "site-id", value: id), .init(name: "start-at", value: from), .init(name: "end-at", value: to)]
+        case (.accessPoint(let serial), .clients):
+            path = "/clients-trend"
+            queryItems = [.init(name: "serial-number", value: serial), .init(name: "start-at", value: from), .init(name: "end-at", value: to)]
+        case (.accessPoint(let serial), .traffic):
+            path = "/aps/\(try pathSegment(serial))/throughput-trends"
+            queryItems.append(.init(name: "interface-type", value: "WIRELESS"))
+        case (.accessPoint(let serial), _):
+            path = "/aps/\(try pathSegment(serial))/cpu-utilization-trends"
+        case (.networkSwitch(let id), .load), (.networkSwitch(let id), .power):
+            path = "/switches/\(try pathSegment(id))/hardware-trends"
+        case (.networkSwitch(let id), _):
+            path = "/switches/\(try pathSegment(id))/interface-trends"
+        case (.port(let id, let port), _):
+            path = "/switches/\(try pathSegment(id))/interface-trends"
+            queryItems.append(.init(name: "interface-id", value: port))
+        }
+        let request = try await buildRequest(path: "/network-monitoring/v1" + path, queryItems: queryItems)
+        let reply: TrendReply = try await perform(request, maxAge: 300)
+        return reply.trend(for: chart, from: source)
     }
 
     func fetchStackMembers(serial: String) async throws -> [StackMember] {
@@ -559,7 +624,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         ]
         if let next { queryItems.append(.init(name: "next", value: next)) }
         let request = try await buildRequest(path: "/network-notifications/v1/alerts", queryItems: queryItems)
-        let response: AlertListResponse = try await perform(request, maxAge: MaxAge.status)
+        let response: AlertListResponse = try await perform(request, maxAge: MaxAge.status, keepsCopy: siteId == nil)
         return PaginatedResponse(items: response.items, total: nil, next: response.next)
     }
 
@@ -572,7 +637,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
             .init(name: "type", value: "severity"),
             .init(name: "filter", value: Self.openAlerts)
         ])
-        let response: AlertCountsResponse = try await perform(request, maxAge: MaxAge.status)
+        let response: AlertCountsResponse = try await perform(request, maxAge: MaxAge.status, keepsCopy: true)
         // Central leaves out severities with no alerts.
         return response.classificationData.first { AlertSeverity(central: $0.name) == .critical }?.count ?? 0
     }
@@ -833,6 +898,8 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
             }
         } catch let error as APIError {
             throw error
+        } catch is KeychainError {
+            throw APIError.unauthorized
         } catch {
             throw APIError.networkError
         }
@@ -893,6 +960,7 @@ private struct DeferAlertsBody: Encodable {
     let keys: [String]
     let deferUntil: String
 }
+private struct PortPowerResponse: Decodable { let items: [PortPower] }
 private struct EventListResponse: Decodable { let events: [NetworkEvent] }
 private struct RoamListResponse: Decodable { let items: [ClientRoam] }
 private struct ErrorBody: Decodable { let message: String? }

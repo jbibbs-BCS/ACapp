@@ -1,0 +1,50 @@
+import XCTest
+@testable import ArubaCentral
+
+@MainActor
+final class TrendTests: XCTestCase {
+    func testAccessPointShape() throws {
+        let reply = try decode(#"{"graph":{"keys":["tx","rx"],"samples":[{"data":[10,12],"timestamp":"2022-07-30T20:05:00Z"},{"data":[1,2],"timestamp":"2022-07-30T20:00:00Z"}]}}"#)
+        let trend = reply.trend(for: .traffic, from: .accessPoint(serial: "AP1"))
+        XCTAssertEqual(trend.series.map(\.name), ["Sent", "Received"])
+        XCTAssertEqual(trend.series[0].points.map(\.value), [1, 10], "Oldest first")
+        XCTAssertEqual(trend.unit, .bitsPerSecond)
+    }
+
+    func testStackTakesTheBusiestMemberAndAddsPower() throws {
+        let reply = try decode(#"""
+        {"keys":["cpuUtilization","poeConsumption"],"switchMetrics":[
+          {"serialNumber":"A","samples":[{"data":[20,100],"timestamp":1764592073958}]},
+          {"serialNumber":"B","samples":[{"data":[70,50],"timestamp":1764592073958}]}]}
+        """#)
+        let stack = TrendSource.networkSwitch(id: "S1")
+        XCTAssertEqual(reply.trend(for: .load, from: stack).series.map { $0.points.map(\.value) }, [[70]])
+        XCTAssertEqual(reply.trend(for: .power, from: stack).series.map { $0.points.map(\.value) }, [[150]])
+    }
+
+    func testClientShapeDropsEmptyKinds() throws {
+        let reply = try decode(#"{"keys":["Wired","Wireless","Remote"],"samples":[{"data":[2,4,0],"ts":"2025-08-29T03:45:00Z"}]}"#)
+        XCTAssertEqual(reply.trend(for: .clients, from: .site(id: "1")).series.map(\.name), ["Wired", "Wireless"])
+    }
+
+    func testNumbersJoinedInOneText() throws {
+        let reply = try decode(#"{"keys":["rxBytes,inErrors"],"samples":[{"data":["27.0,36.0"],"timestamp":1764592073958}]}"#)
+        let port = TrendSource.port(switchId: "S", port: "1/1/1")
+        XCTAssertEqual(reply.trend(for: .traffic, from: port).series.first?.points.first?.value, 27)
+        XCTAssertEqual(reply.trend(for: .errors, from: port).series.first?.points.first?.value, 36)
+    }
+
+    func testPortPowerKeepsTheNewestReading() throws {
+        let json = #"[{"name":"SW1:1/1/7","powerDrawnInWatts":"5.0","timestamp":2},{"name":"1/1/7","powerDrawnInWatts":3,"timestamp":1}]"#
+        let readings = try JSONDecoder().decode([PortPower].self, from: Data(json.utf8))
+        XCTAssertEqual(PortPower.byPort(readings)["1/1/7"]?.watts, 5)
+    }
+
+    func testScannedLabels() {
+        XCTAssertEqual(DeviceCode.candidates(in: " CNABC12345 "), ["CNABC12345"])
+        XCTAssertEqual(DeviceCode.candidates(in: "https://x.co/a?sn=CNABC12345").last, "CNABC12345")
+        XCTAssertEqual(DeviceCode.candidates(in: "12"), [])
+    }
+
+    private func decode(_ json: String) throws -> TrendReply { try JSONDecoder().decode(TrendReply.self, from: Data(json.utf8)) }
+}

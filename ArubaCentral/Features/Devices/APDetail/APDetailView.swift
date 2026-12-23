@@ -119,6 +119,7 @@ private struct APOverviewTab: View {
                     CardSection(title: "Networks", items: ap.enabledWLANs, id: \.id) { wlan in networkRow(wlan) }
                 }
                 FactCard(title: "Details", facts: facts)
+                TrendsLinkCard(source: .accessPoint(serial: ap.serial), name: ap.name, apiClient: apiClient)
                 HistoryLinkCard(subject: history, apiClient: apiClient)
                 if let site { SiteLinkCard(site: site) }
             }

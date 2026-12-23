@@ -10,6 +10,8 @@ final class SwitchDetailViewModel: ObservableObject {
     @Published private(set) var vitals: SwitchVitals?
     @Published private(set) var site: Site?
     @Published var actionMessage: ActionMessage?
+    /// PoE by lowercased port name. Loaded only when asked for.
+    @Published private(set) var power: LoadState<[String: PortPower]> = .idle
 
     struct ActionMessage: Equatable {
         let title: String
@@ -31,6 +33,15 @@ final class SwitchDetailViewModel: ObservableObject {
         await fetch(quietly: true)
     }
 
+    func loadPower() async {
+        if power.value == nil { power = .loading }
+        do {
+            power = .loaded(PortPower.byPort(try await client.fetchPortPower(serial: sw.stackId ?? sw.serial)))
+        } catch {
+            power = .error(error as? APIError ?? .networkError)
+        }
+    }
+
     func locate(_ target: PortBounceTarget) async {
         do {
             try await client.locateSwitch(target)
@@ -44,6 +55,7 @@ final class SwitchDetailViewModel: ObservableObject {
     func refresh() async {
         client.expireCache(containing: sw.stackId ?? sw.serial)
         await fetch(quietly: false)
+        if power.value != nil { await loadPower() }
     }
 
     /// `quietly` only matters for tabs that already have data; the others always show the error.

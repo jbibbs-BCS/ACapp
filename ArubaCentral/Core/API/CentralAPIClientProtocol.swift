@@ -16,6 +16,8 @@ protocol CentralAPIClientProtocol: AnyObject {
     func fetchSwitchVitals(serial: String) async throws -> SwitchVitals
     func fetchSwitchInterfaces(serial: String) async throws -> [SwitchInterface]
     func fetchSwitchVLANs(serial: String) async throws -> [VLAN]
+    func fetchPortPower(serial: String) async throws -> [PortPower]
+    func fetchTrend(_ chart: TrendChart, from source: TrendSource, period: TrendPeriod) async throws -> Trend
     func fetchStackMembers(serial: String) async throws -> [StackMember]
 
     // Clients
@@ -51,6 +53,11 @@ protocol CentralAPIClientProtocol: AnyObject {
     /// Forgets recent answers whose URL contains `fragment`, or all of them, so the next call
     /// really asks Central.
     func expireCache(containing fragment: String?)
+
+    /// Also deletes the copies on disk, for when the account or region changes.
+    func forgetEverything()
+    /// When the oldest saved answer now on screen was fetched. Nil while Central is answering.
+    var savedCopyDate: Date? { get }
 
     // Settings
     func testConnection() async throws

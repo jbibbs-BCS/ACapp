@@ -58,6 +58,9 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
     var lastSearchQuery: String?   = nil
     var expiredFragments: [String?] = []
     var deferredKeys: [String] = []
+    var portPowerResult: Result<[PortPower], APIError> = .success([])
+    var forgetCallCount = 0
+    var savedCopyDate: Date?
     var eventQueries: [String] = []
     var testInputs: [String] = []
     var testResult: Result<DeviceTestResult?, APIError> = .success(nil)
@@ -206,6 +209,12 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
         disconnected.append("\(macAddress) \(serial)")
         if let error = disconnectError { throw error }
     }
+
+    func fetchPortPower(serial: String) async throws -> [PortPower] { try portPowerResult.get() }
+    func fetchTrend(_ chart: TrendChart, from source: TrendSource, period: TrendPeriod) async throws -> Trend {
+        Trend(unit: .count, series: [])
+    }
+    func forgetEverything() { forgetCallCount += 1 }
 
     func expireCache(containing fragment: String?) { expiredFragments.append(fragment) }
 

@@ -97,6 +97,37 @@ final class APIBudgetTests: XCTestCase {
         XCTAssertTrue(usage.callsByKind.isEmpty)
     }
 
+    func testSavedCopyIsUsedOnlyWithoutAConnection() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "OfflineStoreTests")
+        let store = OfflineStore(directory: folder)
+        store.removeAll()
+        defer { store.removeAll() }
+        let client = CentralAPIClient(authManager: AuthTokenManager(session: MockURLProtocol.makeSession()),
+                                      session: MockURLProtocol.makeSession(), usage: usage, offline: store)
+        client.actionPollInterval = 0
+        MockURLProtocol.respondWith(statusCode: 200, json: #"{"items":[],"next":null}"#)
+        _ = try await client.fetchAllAPs()
+        XCTAssertNil(client.savedCopyDate)
+
+        MockURLProtocol.requestHandler = nil        // fails as if offline
+        client.expireCache(containing: nil)
+        _ = try await client.fetchAllAPs()
+        XCTAssertNotNil(client.savedCopyDate)
+
+        MockURLProtocol.respondWith(statusCode: 403, json: "{}")
+        do {
+            _ = try await client.fetchAllAPs()
+            XCTFail("A refusal must not be hidden by old data")
+        } catch { XCTAssertEqual(error as? APIError, .forbidden) }
+
+        client.forgetEverything()
+        MockURLProtocol.requestHandler = nil
+        do {
+            _ = try await client.fetchAllAPs()
+            XCTFail("Expected throw")
+        } catch { XCTAssertEqual(error as? APIError, .networkError) }
+    }
+
     func testReadsWhatIsLeftForTheAccount() async throws {
         MockURLProtocol.requestHandler = { request in
             (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil,
