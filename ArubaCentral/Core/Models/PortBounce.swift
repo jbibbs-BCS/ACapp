@@ -5,6 +5,10 @@ enum SwitchPlatform: String, Equatable {
     case cx
     case aosS = "aos-s"
 
+    /// Central lists no per-port power for CX switches and answers "not found" for their port
+    /// history, however it is asked (checked on a 6200F and 6300M stack and a standalone 6200F).
+    var hasPortReadings: Bool { self != .cx }
+
     /// Central's own name for the platform, when the switch page has it.
     init?(switchType: String?) {
         switch switchType?.lowercased() {

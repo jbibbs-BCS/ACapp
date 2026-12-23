@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Reads the barcode on a device so you can open its page.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlocks the app when you have turned on the app lock.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

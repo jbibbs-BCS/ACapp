@@ -22,6 +22,7 @@ struct SiteDetailView: View {
                     reasonsSection
                     downSection
                     everythingSection
+                    TrendsLinkCard(source: .site(id: site.id), name: site.name, apiClient: apiClient)
                 }
                 .frame(maxWidth: 700)
                 .padding(.horizontal, 16)

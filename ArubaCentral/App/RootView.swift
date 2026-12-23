@@ -40,8 +40,8 @@ struct RootView: View {
             .tabBarMinimizeBehavior(.onScrollDown)
             .tint(Color.brandAccent)
 
-            if !networkMonitor.isConnected {
-                OfflineBannerView()
+            if !networkMonitor.isConnected || apiClient.savedCopyDate != nil {
+                OfflineBannerView(savedCopyDate: apiClient.savedCopyDate)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .zIndex(1)
             }
@@ -49,6 +49,12 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.3), value: networkMonitor.isConnected)
         .sheet(isPresented: $isShowingSettings, onDismiss: { settingsClosedCount += 1 }) { settingsSheet }
         .preferredColorScheme(colorScheme(for: appearanceRaw))
+        // Back in touch: replace the saved copies on screen.
+        .onChange(of: apiClient.savedCopyDate == nil) { _, isLive in
+            guard isLive else { return }
+            settingsClosedCount += 1
+            Task { await alertsViewModel.load() }
+        }
         // Keeps the Alerts badge current without opening that tab: at launch and on each return.
         .task(id: scenePhase) {
             if scenePhase == .active { await alertsViewModel.load() }

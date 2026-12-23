@@ -10,6 +10,10 @@ struct SwitchPortsView: View {
     @State private var selectedID: String?
     @State private var bounceKind: PortBounceKind?
     @State private var isTestingCable = false
+    @State private var showsPower = false
+    let switchId: String
+    let power: LoadState<[String: PortPower]>
+    let loadPower: () async -> Void
 
     private var selected: SwitchInterface? { ports.first { $0.id == selectedID } }
 
@@ -24,6 +28,7 @@ struct SwitchPortsView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
+                    if bounceTarget?.platform.hasPortReadings ?? true { powerBar }
                     ForEach(faceplate.sections) { section in
                         sectionCard(section, showsTitle: faceplate.sections.count > 1)
                     }
@@ -31,7 +36,8 @@ struct SwitchPortsView: View {
                     if !faceplate.others.isEmpty { othersCard(faceplate.others) }
                     if let selected {
                         PortPanel(port: selected, isUplink: isUplink(selected), bounceTarget: bounceTarget,
-                                  apiClient: apiClient, onStep: { step($0, in: faceplate.ordered) },
+                                  apiClient: apiClient, switchId: switchId, power: watts(selected),
+                                  onStep: { step($0, in: faceplate.ordered) },
                                   onBounce: { bounceKind = $0 }, onCableTest: { isTestingCable = true })
                             .id(Self.panelID)
                     }
@@ -62,6 +68,38 @@ struct SwitchPortsView: View {
     }
 
     private static let panelID = "panel"
+
+    private func watts(_ port: SwitchInterface) -> PortPower? { power.value?[port.portId.lowercased()] }
+
+    /// Switches the faceplate between port numbers alone and what each port supplies.
+    private var powerBar: some View {
+        HStack(spacing: 12) {
+            FilterChip(label: "Show power", isSelected: showsPower) {
+                showsPower.toggle()
+                if showsPower { Task { await loadPower() } }
+            }
+            if showsPower {
+                switch power {
+                case .idle, .loading:
+                    ProgressView()
+                case .loaded(let readings):
+                    let total = readings.values.reduce(0) { $0 + $1.watts }
+                    Text(readings.isEmpty ? "Central has no readings" : "\(Int(total.rounded())) W in use")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                case .error(let error):
+                    Text(error.userMessage).font(.subheadline).foregroundStyle(Color.healthCritical)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Watts for a jack while power is showing, or nil.
+    private func caption(_ port: SwitchInterface) -> String? {
+        guard showsPower, power.value?.isEmpty == false else { return nil }
+        guard let reading = watts(port), reading.watts > 0 else { return "\u{2013}" }
+        return reading.watts.formatted(.number.precision(.fractionLength(reading.watts < 10 ? 1 : 0)))
+    }
 
     private func isUplink(_ port: SwitchInterface) -> Bool {
         port.isUplink || bounceTarget?.uplinks.contains(port.portId) == true
@@ -101,7 +139,7 @@ struct SwitchPortsView: View {
     @ViewBuilder
     private func jack(_ block: PortFaceplate.Block, at index: Int) -> some View {
         if index < block.cells.count, let port = block.cells[index].port {
-            PortCell(port: port, isSelected: port.id == selectedID, isUplink: isUplink(port)) { selectedID = port.id }
+            PortCell(port: port, caption: caption(port), isSelected: port.id == selectedID, isUplink: isUplink(port)) { selectedID = port.id }
         } else {
             Color.clear.frame(maxWidth: .infinity).frame(height: PortCell.jackHeight)
         }
@@ -146,6 +184,8 @@ struct SwitchPortsView: View {
 private struct PortCell: View {
     let port: SwitchInterface
     var name: String?
+    /// Shown under the port number, in place of the uplink arrow.
+    var caption: String?
     let isSelected: Bool
     let isUplink: Bool
     let action: () -> Void
@@ -156,12 +196,14 @@ private struct PortCell: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 0) {
-                if isUplink { Image(systemName: "arrow.up").font(.system(size: 8, weight: .heavy)) }
+                if isUplink, caption == nil { Image(systemName: "arrow.up").font(.system(size: 8, weight: .heavy)) }
                 Text(name ?? PortFaceplate.shortName(port.portId))
                     .strikethrough(port.status == .disabled)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .font(caption == nil ? nil : .system(size: 9, weight: .medium))
+                if let caption { Text(caption) }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .font(isJack ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(foreground)
@@ -179,8 +221,15 @@ private struct PortCell: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Port \(port.portId), \(port.status.rawValue.lowercased())\(isUplink ? ", uplink" : "")")
+        .accessibilityLabel(spokenLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var spokenLabel: String {
+        var parts = ["Port \(port.portId)", port.status.rawValue.lowercased()]
+        if isUplink { parts.append("uplink") }
+        if let caption { parts.append("\(caption) watts") }
+        return parts.joined(separator: ", ")
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: isJack ? 6 : 10, style: .continuous) }
@@ -205,6 +254,9 @@ private struct PortPanel: View {
     let isUplink: Bool
     let bounceTarget: PortBounceTarget?
     let apiClient: CentralAPIClientProtocol
+    let switchId: String
+    /// Nil until power has been shown, or if Central has no reading.
+    let power: PortPower?
     /// Moves the selection by this many ports.
     let onStep: (Int) -> Void
     let onBounce: (PortBounceKind) -> Void
@@ -234,6 +286,13 @@ private struct PortPanel: View {
                 LabeledContent("Traffic", value: "\(bytes(sent)) out, \(bytes(received)) in")
                     .font(.subheadline)
             }
+            if let poe = port.poeText { LabeledContent("PoE", value: poe).font(.subheadline) }
+            if let reason = port.errorReason { LabeledContent("Problem", value: reason).font(.subheadline) }
+            if let power {
+                LabeledContent("Power", value: power.deniedCount > 0 ? "\(power.text), denied \(power.deniedCount) times" : power.text)
+                    .font(.subheadline)
+            }
+            if bounceTarget?.platform.hasPortReadings ?? true { trendsLink }
             if bounceTarget != nil {
                 HStack(spacing: 10) {
                     actionButton("Bounce Port", "arrow.trianglehead.2.clockwise") { onBounce(.link) }
@@ -244,6 +303,23 @@ private struct PortPanel: View {
         }
         .padding(18)
         .cardStyle()
+    }
+
+    private var trendsLink: some View {
+        let source = TrendSource.port(switchId: switchId, port: port.portId)
+        return PageLink(id: "trends-\(switchId)-\(port.portId)") {
+            TrendsView(source: source, charts: source.charts, name: "Port \(port.portId)", apiClient: apiClient)
+        } label: {
+            HStack {
+                Label("Traffic and errors over time", systemImage: "chart.xyaxis.line")
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .font(.subheadline)
+            .frame(minHeight: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func stepButton(_ label: String, _ image: String, _ offset: Int) -> some View {

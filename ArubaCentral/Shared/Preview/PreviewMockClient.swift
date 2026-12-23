@@ -192,6 +192,20 @@ final class PreviewMockClient: CentralAPIClientProtocol {
     func runTest(_ kind: DeviceTestKind, on target: DeviceTestTarget, input: String) async throws -> DeviceTestResult? { nil }
     func locateSwitch(_ target: PortBounceTarget) async throws {}
     func disconnectClient(macAddress: String, fromAP serial: String) async throws {}
+    func fetchPortPower(serial: String) async throws -> [PortPower] { [PortPower(port: "1/1/1", watts: 12.4)] }
+    func fetchTrend(_ chart: TrendChart, from source: TrendSource, period: TrendPeriod) async throws -> Trend {
+        let start = Date().addingTimeInterval(-10_800)
+        var points: [TrendPoint] = []
+        for step in 0..<24 {
+            let minutes = Double(step) * 7.5
+            let value = 20 + (step * 7) % 30
+            points.append(TrendPoint(date: start.addingTimeInterval(minutes * 60), value: Double(value)))
+        }
+        return Trend(unit: .count, series: [TrendSeries(name: "Sample", points: points)])
+    }
+    func switchReport(for sw: CentralSwitch, port: String?) async -> String { "" }
+    func forgetEverything() {}
+    var savedCopyDate: Date? { nil }
     func expireCache(containing fragment: String?) {}
     func testConnection() async throws {}
     func updateBaseURL(_ url: URL) {}

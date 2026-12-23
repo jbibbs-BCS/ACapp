@@ -16,6 +16,8 @@ struct SettingsView: View {
     @StateObject private var viewModel: SettingsViewModel
     @AppStorage("appearance") private var appearanceRaw = "system"
     @ObservedObject private var usage = APIUsage.shared
+    @ObservedObject private var lock = AppLock.shared
+    @State private var lockMessage: String?
     @State private var showingClientSecret = false
     @State private var credentialsError: String? = nil
     @FocusState private var focusedCredentialField: SettingsCredentialField?
@@ -30,6 +32,7 @@ struct SettingsView: View {
             accountSection
             // notificationsSection stays out until push registration exists; its switches do nothing yet.
             appearanceSection
+            lockSection
             usageSection
             aboutSection
         }
@@ -191,6 +194,21 @@ struct SettingsView: View {
                 Text("Dark").tag("dark")
             }
             .pickerStyle(.segmented)
+        }
+        .listRowBackground(Color.cardBackground)
+    }
+
+    // MARK: - Lock Section
+
+    private var lockSection: some View {
+        Section {
+            Toggle("Lock with Face ID or passcode", isOn: Binding(get: { lock.isEnabled }, set: { enabled in
+                Task { lockMessage = await lock.setEnabled(enabled) }
+            }))
+        } header: {
+            Text("Security")
+        } footer: {
+            Text(lockMessage ?? "Asks when the app opens and after a minute away.")
         }
         .listRowBackground(Color.cardBackground)
     }

@@ -46,6 +46,7 @@ final class APIUsage: ObservableObject {
         let parts = path.split(separator: "/").map(String.init)
         guard parts.count >= 3 else { return "Other" }
         let isList = parts.count == 3
+        if parts[parts.count - 1].hasSuffix("-trends") { return "Trends" }
         switch (parts[0], parts[2]) {
         case ("network-notifications", _):              return "Alerts"
         case ("network-troubleshooting", "events"):     return "History"
@@ -53,6 +54,7 @@ final class APIUsage: ObservableObject {
         case ("network-monitoring", "sites-health"):    return "Site health"
         case ("network-monitoring", "aps"):             return isList ? "Access point list" : "Access point pages"
         case ("network-monitoring", "switches"):        return isList ? "Switch list" : "Switch pages"
+        case ("network-monitoring", "clients-trend"):   return "Trends"
         case ("network-monitoring", "clients"):         return isList ? "Client lists" : "Client pages"
         default:                                        return "Other"
         }

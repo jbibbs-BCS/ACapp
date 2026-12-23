@@ -32,8 +32,9 @@ struct SwitchDetailView: View {
                 SwitchOverviewTab(sw: sw, vitals: viewModel.vitals, site: viewModel.site, apiClient: apiClient)
             case .ports:
                 LoadStateView(state: viewModel.portsState, content: { ports in
-                    SwitchPortsView(ports: ports, bounceTarget: target,
-                                    apiClient: apiClient, highlightedPort: highlightedPort)
+                    SwitchPortsView(ports: ports, bounceTarget: target, apiClient: apiClient, highlightedPort: highlightedPort,
+                                    switchId: sw.stackId ?? sw.serial, power: viewModel.power,
+                                    loadPower: { await viewModel.loadPower() })
                 }, retry: { Task { await viewModel.load() } })
             case .vlans:
                 LoadStateView(state: viewModel.vlansState, content: { vlans in
@@ -78,6 +79,7 @@ private extension SwitchDetailView {
                 Button("Ping", systemImage: "dot.radiowaves.right") { testKind = .ping }
                 Button("Traceroute", systemImage: "point.topleft.down.to.point.bottomright.curvepath") { testKind = .traceroute }
                 Button("Blink Locator Light", systemImage: "light.beacon.max") { isConfirmingLocate = true }
+                Button("Copy Diagnostics", systemImage: "doc.on.clipboard") { Task { await viewModel.copyReport() } }
             }
         }
     }
@@ -96,6 +98,9 @@ private struct SwitchOverviewTab: View {
             VStack(spacing: 24) {
                 statusCard
                 FactCard(title: "Details", facts: facts)
+                TrendsLinkCard(source: .networkSwitch(id: sw.stackId ?? sw.serial),
+                               hasPortReadings: PortBounceTarget(sw, vitals: vitals)?.platform.hasPortReadings ?? true,
+                               name: sw.name, apiClient: apiClient)
                 HistoryLinkCard(subject: HistorySubject(context: .networkSwitch, id: sw.serial, name: sw.name, siteName: sw.siteName),
                                 apiClient: apiClient)
                 if let site { SiteLinkCard(site: site) }

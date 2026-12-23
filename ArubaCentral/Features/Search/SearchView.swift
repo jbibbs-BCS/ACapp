@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SearchView: View {
     @ObservedObject var viewModel: SearchViewModel
+    @State private var isScanning = false
 
     var body: some View {
         content
@@ -11,6 +12,16 @@ struct SearchView: View {
             .searchable(text: $viewModel.query, prompt: "Name, IP, MAC or serial")
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
+            .toolbar {
+                if CodeScannerView.isSupported {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Scan a Label", systemImage: "barcode.viewfinder") { isScanning = true }
+                    }
+                }
+            }
+            .sheet(isPresented: $isScanning) {
+                CodeScannerView(onCode: { viewModel.accept(scanned: $0) }, onSearchAnyway: { viewModel.query = $0 })
+            }
             .onAppear { viewModel.prepare() }
     }
 
