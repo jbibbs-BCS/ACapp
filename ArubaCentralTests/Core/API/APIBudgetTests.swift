@@ -100,12 +100,12 @@ final class APIBudgetTests: XCTestCase {
     func testReadsWhatIsLeftForTheAccount() async throws {
         MockURLProtocol.requestHandler = { request in
             (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil,
-                             headerFields: ["X-RateLimit-Remaining-day": "4210", "X-RateLimit-Limit-day": "5000"])!,
+                             headerFields: ["X-RateLimit-Remaining": "4210", "X-RateLimit-Limit": "5000"])!,
              Data(#"{"items":[]}"#.utf8))
         }
         _ = try await sut.fetchSiteHealth()
-        XCTAssertEqual(usage.remainingToday, 4_210)
-        XCTAssertEqual(usage.dailyLimit, 5_000)
+        XCTAssertEqual(usage.remaining, 4_210)
+        XCTAssertEqual(usage.limit, 5_000)
     }
 
     func testCountsStartOverEachDayAndSurviveARelaunch() {

@@ -8,6 +8,8 @@ final class ClientDetailViewModel: ObservableObject {
     /// The AP or switch this client is on, once found.
     @Published private(set) var connectedDevice: SearchResult?
     @Published private(set) var site: Site?
+    /// What came of a disconnect.
+    @Published var actionMessage: String?
 
     var connectedDeviceName: String? { connectedDevice?.displayName ?? details[.apName] ?? details[.switchName] }
 
@@ -27,6 +29,19 @@ final class ClientDetailViewModel: ObservableObject {
         async let device: Void = findDevice()
         async let place: Void = findSite()
         _ = await (device, place)
+    }
+
+    /// Only a wireless client on a known access point can be disconnected.
+    var canDisconnect: Bool { client.connectionType == .wireless && client.associatedDeviceSerial != nil }
+
+    func disconnect() async {
+        guard canDisconnect, let serial = client.associatedDeviceSerial else { return }
+        do {
+            try await apiClient.disconnectClient(macAddress: client.macAddress, fromAP: serial)
+            actionMessage = "Central accepted the request. The client should drop off and reconnect shortly."
+        } catch {
+            actionMessage = (error as? APIError ?? .networkError).userMessage
+        }
     }
 
     func refresh() async {
@@ -70,6 +85,7 @@ final class ClientDetailViewModel: ObservableObject {
 
 struct ClientDetailView: View {
     @StateObject private var viewModel: ClientDetailViewModel
+    @State private var isConfirmingDisconnect = false
     private let apiClient: CentralAPIClientProtocol
 
     init(client: CentralClient, apiClient: CentralAPIClientProtocol) {
@@ -85,6 +101,7 @@ struct ClientDetailView: View {
             VStack(spacing: 24) {
                 if client.connectionType == .wireless, let snr = client.signalStrength { SignalCard(snr: snr, client: client) }
                 connection
+                HistoryLinkCard(subject: history, apiClient: apiClient)
                 ForEach(ClientFacts.groups(client: client, details: viewModel.details)) { group in
                     FactCard(title: group.title, facts: group.facts)
                 }
@@ -97,8 +114,33 @@ struct ClientDetailView: View {
         .navigationTitle(name)
         .navigationSubtitle(subtitle)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if viewModel.canDisconnect {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Actions", systemImage: "ellipsis") {
+                        Button("Disconnect", systemImage: "wifi.slash", role: .destructive) { isConfirmingDisconnect = true }
+                    }
+                }
+            }
+        }
+        .confirmationDialog("Disconnect \(name)?", isPresented: $isConfirmingDisconnect, titleVisibility: .visible) {
+            Button("Disconnect", role: .destructive) { Task { await viewModel.disconnect() } }
+        } message: {
+            Text("It drops off Wi-Fi and normally reconnects by itself. It isn\u{2019}t blocked.")
+        }
+        .alert("Disconnect", isPresented: Binding(
+            get: { viewModel.actionMessage != nil },
+            set: { if !$0 { viewModel.actionMessage = nil } }
+        )) {
+            Button("OK") { viewModel.actionMessage = nil }
+        } message: { Text(viewModel.actionMessage ?? "") }
         .refreshable { await viewModel.refresh() }
         .task { await viewModel.load() }
+    }
+
+    private var history: HistorySubject {
+        HistorySubject(context: client.connectionType == .wireless ? .wirelessClient : .wiredClient,
+                       id: client.macAddress, name: name, siteName: client.siteName)
     }
 
     private var subtitle: String {

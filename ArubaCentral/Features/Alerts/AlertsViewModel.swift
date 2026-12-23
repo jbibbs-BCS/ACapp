@@ -59,48 +59,57 @@ final class AlertsViewModel: ObservableObject {
         await fetchAlerts(next: nextCursor, appending: true)
     }
 
+    /// The devices an alert's text names. The lists are usually cached, so this rarely costs a call.
+    func devices(for alert: CentralAlert) async -> [SearchResult] {
+        guard let text = alert.description else { return [] }
+        async let accessPoints = client.fetchAllAPs()
+        async let switches = client.fetchAllSwitches()
+        guard let lists = try? await (accessPoints, switches) else { return [] }
+        return AlertDeviceMatcher.devices(in: text, accessPoints: lists.0, switches: lists.1)
+    }
+
     func acknowledge(alertId: String, reason: AlertClearReason) async {
+        await act(on: alertId, verb: "clear") { key in
+            try await self.client.clearAlert(key: key, reason: reason)
+            self.clearedCount += 1
+            self.update(alertId) { $0.with(status: "Cleared", clearedReason: reason.rawValue) }
+        }
+    }
+
+    func postpone(alertId: String, until date: Date) async {
+        await act(on: alertId, verb: "defer") { key in
+            try await self.client.deferAlert(key: key, until: date)
+            self.update(alertId) { $0.with(status: "Deferred") }
+        }
+    }
+
+    private func act(on alertId: String, verb: String, _ action: (String) async throws -> Void) async {
         guard case .loaded(let loaded) = alertsState,
               let target = loaded.first(where: { $0.id == alertId }) else { return }
         guard let key = target.key else {
-            actionError = .actionFailed("Central didn't provide the key needed to clear this alert.")
+            actionError = .actionFailed("Central didn't provide the key needed to \(verb) this alert.")
             return
         }
-        // Central clears by key. HPE's sample data shows two alerts sharing one, so never
-        // clear more than the alert the user picked.
+        // Central acts by key. HPE's sample data shows two alerts sharing one, so never
+        // change more than the alert the user picked.
         guard !loaded.contains(where: { $0.id != alertId && $0.key == key && !$0.isCleared }) else {
-            actionError = .actionFailed("Other active alerts share this alert's key, so clearing it here "
-                + "would clear them too. Clear it in Central instead.")
+            actionError = .actionFailed("Other active alerts share this alert's key, so this would \(verb) "
+                + "them too. Do it in Central instead.")
             return
         }
         do {
-            try await client.clearAlert(key: key, reason: reason)
-            clearedCount += 1
-            // Update locally — mark as cleared without a full refetch
-            if case .loaded(let alerts) = alertsState {
-                let updated = alerts.map { alert in
-                    guard alert.id == alertId else { return alert }
-                    return CentralAlert(id: alert.id, key: alert.key, name: alert.name,
-                                        severity: alert.severity,
-                                        description: alert.description,
-                                        deviceSerial: alert.deviceSerial,
-                                        siteName: alert.siteName,
-                                        createdAt: alert.createdAt,
-                                        isCleared: true,
-                                        category: alert.category,
-                                        deviceType: alert.deviceType,
-                                        priority: alert.priority,
-                                        status: "Cleared",
-                                        clearedReason: reason.rawValue,
-                                        updatedAt: alert.updatedAt)
-                }
-                alertsState = .loaded(updated)
-            }
+            try await action(key)
         } catch let error as APIError {
             actionError = error
         } catch {
             actionError = .networkError
         }
+    }
+
+    /// Changes the loaded copy, without downloading the list again.
+    private func update(_ alertId: String, _ change: (CentralAlert) -> CentralAlert) {
+        guard case .loaded(let alerts) = alertsState else { return }
+        alertsState = .loaded(alerts.map { $0.id == alertId ? change($0) : $0 })
     }
 
     private func fetchAlerts(next: String?, appending: Bool, quietly: Bool = false) async {

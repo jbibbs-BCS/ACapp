@@ -56,6 +56,17 @@ final class AlertsViewModelTests: XCTestCase {
         XCTAssertEqual(sut.missingCount(expected: 2), 1)
     }
 
+    // MARK: - postpone
+
+    func testPostponeMarksTheAlertDeferredAndKeepsItOpen() async {
+        mockClient.alertsResult = .success(.of([makeAlert("a1", cleared: false)]))
+        await sut.load()
+        await sut.postpone(alertId: "a1", until: Date())
+        XCTAssertEqual(mockClient.deferredKeys, ["key-a1"])
+        XCTAssertEqual(sut.alertsState.value?.first?.isDeferred, true)
+        XCTAssertEqual(sut.unacknowledgedCount, 1)
+    }
+
     // MARK: - unacknowledgedCount
 
     func testUnacknowledgedCountExcludesCleared() async {

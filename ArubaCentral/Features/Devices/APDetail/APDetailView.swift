@@ -8,9 +8,12 @@ struct APDetailView: View {
 
     @StateObject private var viewModel: APDetailViewModel
     @State private var tab = Tab.overview
+    @State private var testKind: DeviceTestKind?
+    private let apiClient: CentralAPIClientProtocol
 
     init(ap: AccessPoint, apiClient: CentralAPIClientProtocol) {
         _viewModel = StateObject(wrappedValue: APDetailViewModel(ap: ap, apiClient: apiClient))
+        self.apiClient = apiClient
     }
 
     var body: some View {
@@ -19,7 +22,7 @@ struct APDetailView: View {
             case .overview:
                 LoadStateView(state: viewModel.detailState, content: { ap in
                     APOverviewTab(ap: ap, clientCount: ap.clientCount ?? viewModel.ap.clientCount,
-                                  site: viewModel.site)
+                                  site: viewModel.site, history: history, apiClient: apiClient)
                 }, retry: { Task { await viewModel.load() } })
             case .radios:
                 LoadStateView(state: viewModel.radiosState, content: { radios in
@@ -43,6 +46,9 @@ struct APDetailView: View {
         .navigationSubtitle([viewModel.ap.model, viewModel.ap.siteName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { actionMenu }
+        .sheet(item: $testKind) { kind in
+            DeviceTestView(kind: kind, target: DeviceTestTarget(viewModel.ap), apiClient: apiClient)
+        }
         .task { await viewModel.load() }
         .task { await viewModel.loadSite() }
         .refreshable { await viewModel.refresh() }
@@ -74,10 +80,19 @@ struct APDetailView: View {
         }
     }
 
+    private var history: HistorySubject {
+        HistorySubject(context: .accessPoint, id: viewModel.ap.serial, name: viewModel.ap.name, siteName: viewModel.ap.siteName)
+    }
+
     @ToolbarContentBuilder
     private var actionMenu: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Menu("Actions", systemImage: "ellipsis") {
+                Section {
+                    Button("Ping", systemImage: "dot.radiowaves.right") { testKind = .ping }
+                    Button("Traceroute", systemImage: "point.topleft.down.to.point.bottomright.curvepath") { testKind = .traceroute }
+                    Button("Speed Test", systemImage: "gauge.with.needle") { testKind = .speedTest }
+                }
                 Button("Blink LED", systemImage: "light.beacon.max") { viewModel.showingBlinkConfirm = true }
                 Button("Reboot AP", systemImage: "arrow.clockwise", role: .destructive) {
                     viewModel.showingRebootConfirm = true
@@ -93,6 +108,8 @@ private struct APOverviewTab: View {
     let ap: AccessPoint
     let clientCount: Int?
     let site: Site?
+    let history: HistorySubject
+    let apiClient: CentralAPIClientProtocol
 
     var body: some View {
         ScrollView {
@@ -102,6 +119,7 @@ private struct APOverviewTab: View {
                     CardSection(title: "Networks", items: ap.enabledWLANs, id: \.id) { wlan in networkRow(wlan) }
                 }
                 FactCard(title: "Details", facts: facts)
+                HistoryLinkCard(subject: history, apiClient: apiClient)
                 if let site { SiteLinkCard(site: site) }
             }
             .frame(maxWidth: 700)

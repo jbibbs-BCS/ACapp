@@ -2,9 +2,13 @@ import SwiftUI
 
 struct AlertDetailView: View {
     let alert: CentralAlert
+    /// The devices its text names, once found.
+    var devices: [SearchResult] = []
     let onAcknowledge: (AlertClearReason) -> Void
+    var onDefer: (AlertDeferral) -> Void = { _ in }
 
     @State private var showingConfirm = false
+    @State private var showingDefer = false
 
     var body: some View {
         List {
@@ -23,6 +27,13 @@ struct AlertDetailView: View {
                 .padding(.vertical, 4)
             }
             .listRowBackground(Color.cardBackground)
+
+            if !devices.isEmpty {
+                Section(devices.count == 1 ? "Device" : "Devices") {
+                    ForEach(devices) { SearchResultLink(result: $0) }
+                }
+                .listRowBackground(Color.cardBackground)
+            }
 
             Section("Details") {
                 if let summary = alert.description {
@@ -68,7 +79,9 @@ struct AlertDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                     .listRowInsets(.init(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    if !alert.isDeferred { deferButton }
                 }
             }
         }
@@ -85,6 +98,27 @@ struct AlertDetailView: View {
             }
         } message: {
             Text("It will also be cleared in Central.")
+        }
+    }
+
+    private var deferButton: some View {
+        Button { showingDefer = true } label: {
+            Text("Defer Alert")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .foregroundStyle(Color.brandAccent)
+                .background(Color.brandAccent.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowInsets(.init(top: 4, leading: 16, bottom: 8, trailing: 16))
+        .confirmationDialog("Defer this alert?", isPresented: $showingDefer, titleVisibility: .visible) {
+            ForEach(AlertDeferral.allCases) { deferral in
+                Button(deferral.rawValue) { onDefer(deferral) }
+            }
+        } message: {
+            Text("It stays open but is set aside in Central, for everyone, until then.")
         }
     }
 }

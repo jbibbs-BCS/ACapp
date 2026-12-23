@@ -2,10 +2,14 @@ import SwiftUI
 
 struct AlertsView: View {
     @ObservedObject var viewModel: AlertsViewModel
+    let apiClient: CentralAPIClientProtocol
 
     var body: some View {
-        NavigationStack { AlertList(viewModel: viewModel) }
-            .task { await viewModel.load() }
+        NavigationStack {
+            AlertList(viewModel: viewModel)
+                .networkDestinations(apiClient: apiClient)
+        }
+        .task { await viewModel.load() }
     }
 }
 
@@ -190,11 +194,15 @@ private struct AlertList: View {
 private struct LiveAlertDetailView: View {
     @ObservedObject var viewModel: AlertsViewModel
     let alert: CentralAlert
+    @State private var devices: [SearchResult] = []
 
     var body: some View {
-        AlertDetailView(alert: viewModel.current(alert), onAcknowledge: { reason in
+        AlertDetailView(alert: viewModel.current(alert), devices: devices, onAcknowledge: { reason in
             Task { await viewModel.acknowledge(alertId: alert.id, reason: reason) }
+        }, onDefer: { deferral in
+            Task { await viewModel.postpone(alertId: alert.id, until: deferral.end()) }
         })
+        .task(id: alert.id) { devices = await viewModel.devices(for: alert) }
     }
 }
 

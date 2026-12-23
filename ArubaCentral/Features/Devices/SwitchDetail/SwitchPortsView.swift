@@ -9,6 +9,7 @@ struct SwitchPortsView: View {
 
     @State private var selectedID: String?
     @State private var bounceKind: PortBounceKind?
+    @State private var isTestingCable = false
 
     private var selected: SwitchInterface? { ports.first { $0.id == selectedID } }
 
@@ -31,7 +32,7 @@ struct SwitchPortsView: View {
                     if let selected {
                         PortPanel(port: selected, isUplink: isUplink(selected), bounceTarget: bounceTarget,
                                   apiClient: apiClient, onStep: { step($0, in: faceplate.ordered) },
-                                  onBounce: { bounceKind = $0 })
+                                  onBounce: { bounceKind = $0 }, onCableTest: { isTestingCable = true })
                             .id(Self.panelID)
                     }
                 }
@@ -45,6 +46,12 @@ struct SwitchPortsView: View {
             .onChange(of: selectedID) {
                 guard selectedID != nil else { return }
                 withAnimation(.snappy) { proxy.scrollTo(Self.panelID, anchor: .bottom) }
+            }
+        }
+        .sheet(isPresented: $isTestingCable) {
+            if let selected, let bounceTarget {
+                DeviceTestView(kind: .cable, target: DeviceTestTarget(bounceTarget), port: selected,
+                               warning: bounceTarget.warning(for: selected), apiClient: apiClient)
             }
         }
         .sheet(item: $bounceKind) { kind in
@@ -201,6 +208,7 @@ private struct PortPanel: View {
     /// Moves the selection by this many ports.
     let onStep: (Int) -> Void
     let onBounce: (PortBounceKind) -> Void
+    let onCableTest: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -228,9 +236,10 @@ private struct PortPanel: View {
             }
             if bounceTarget != nil {
                 HStack(spacing: 10) {
-                    bounceButton("Bounce Port", "arrow.trianglehead.2.clockwise", .link)
-                    bounceButton("Bounce PoE", "bolt", .power)
+                    actionButton("Bounce Port", "arrow.trianglehead.2.clockwise") { onBounce(.link) }
+                    actionButton("Bounce PoE", "bolt") { onBounce(.power) }
                 }
+                actionButton("Test Cable", "cable.connector", action: onCableTest)
             }
         }
         .padding(18)
@@ -278,8 +287,8 @@ private struct PortPanel: View {
         }
     }
 
-    private func bounceButton(_ title: String, _ image: String, _ kind: PortBounceKind) -> some View {
-        Button { onBounce(kind) } label: {
+    private func actionButton(_ title: String, _ image: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             Label(title, systemImage: image)
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 48)

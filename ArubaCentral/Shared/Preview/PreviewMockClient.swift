@@ -186,6 +186,12 @@ final class PreviewMockClient: CentralAPIClientProtocol {
     func rebootAP(serial: String) async throws {}
     func blinkAPLED(serial: String) async throws {}
     func disconnectAllClientsFromAP(serial: String) async throws {}
+    func deferAlert(key: String, until date: Date) async throws {}
+    func fetchEvents(_ context: EventContext, id: String, siteId: String, days: Int) async throws -> [NetworkEvent] { [] }
+    func fetchRoams(macAddress: String, days: Int) async throws -> [ClientRoam] { [] }
+    func runTest(_ kind: DeviceTestKind, on target: DeviceTestTarget, input: String) async throws -> DeviceTestResult? { nil }
+    func locateSwitch(_ target: PortBounceTarget) async throws {}
+    func disconnectClient(macAddress: String, fromAP serial: String) async throws {}
     func expireCache(containing fragment: String?) {}
     func testConnection() async throws {}
     func updateBaseURL(_ url: URL) {}

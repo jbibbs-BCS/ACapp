@@ -9,6 +9,12 @@ final class SwitchDetailViewModel: ObservableObject {
     /// Nil until loaded, and if Central has none for this switch.
     @Published private(set) var vitals: SwitchVitals?
     @Published private(set) var site: Site?
+    @Published var actionMessage: ActionMessage?
+
+    struct ActionMessage: Equatable {
+        let title: String
+        let text: String
+    }
 
     let sw: CentralSwitch
     private let client: CentralAPIClientProtocol
@@ -23,6 +29,16 @@ final class SwitchDetailViewModel: ObservableObject {
         if portsState.value == nil { portsState = .loading }
         if vlansState.value == nil { vlansState = .loading }
         await fetch(quietly: true)
+    }
+
+    func locate(_ target: PortBounceTarget) async {
+        do {
+            try await client.locateSwitch(target)
+            actionMessage = .init(title: "Request Sent",
+                                  text: "Central accepted the request. The locator light on \(sw.name) should start blinking shortly.")
+        } catch {
+            actionMessage = .init(title: "Action Failed", text: (error as? APIError ?? .networkError).userMessage)
+        }
     }
 
     func refresh() async {

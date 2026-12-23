@@ -83,7 +83,8 @@ struct SearchView: View {
     }
 }
 
-private struct SearchResultLink: View {
+/// A site, device or client in a list, leading to its page.
+struct SearchResultLink: View {
     let result: SearchResult
 
     var body: some View {

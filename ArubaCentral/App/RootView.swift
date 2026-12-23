@@ -24,7 +24,7 @@ struct RootView: View {
             TabView(selection: $selectedTab) {
                 Tab("Overview", systemImage: "square.grid.2x2", value: AppTab.overview) { overviewTab }
                 Tab("Alerts", systemImage: "bell", value: AppTab.alerts) {
-                    AlertsView(viewModel: alertsViewModel)
+                    AlertsView(viewModel: alertsViewModel, apiClient: apiClient)
                 }
                 .badge(alertsViewModel.unacknowledgedCount)
                 Tab("Devices", systemImage: "wifi", value: AppTab.devices) { devicesTab }
@@ -214,7 +214,7 @@ struct PreviewRootView: View {
                 .networkDestinations(apiClient: mock)
             }
         } else if Self.args.contains("-PreviewAlerts") {
-            AlertsView(viewModel: alertsVM)
+            AlertsView(viewModel: alertsVM, apiClient: mock)
         } else {
             // Default: -PreviewMode shows the Overview inside a TabView so the tab bar is visible
             TabView {
@@ -227,7 +227,7 @@ struct PreviewRootView: View {
                 NavigationStack { DevicesView(client: mock).networkDestinations(apiClient: mock) }
                     .tabItem { Label("Devices", systemImage: "wifi") }
 
-                AlertsView(viewModel: alertsVM)
+                AlertsView(viewModel: alertsVM, apiClient: mock)
                     .tabItem { Label("Alerts", systemImage: "bell") }
 
                 NavigationStack { SettingsView(apiClient: mock) }
