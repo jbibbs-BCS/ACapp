@@ -199,12 +199,20 @@ struct SettingsView: View {
 
     private var usageSection: some View {
         Section {
-            LabeledContent("Calls today", value: usage.calls.formatted())
+            DisclosureGroup {
+                ForEach(usage.callsByKind.keys.sorted { usage.callsByKind[$0, default: 0] > usage.callsByKind[$1, default: 0] },
+                        id: \.self) { kind in
+                    LabeledContent(kind, value: usage.callsByKind[kind, default: 0].formatted())
+                }
+            } label: {
+                LabeledContent("Calls today", value: usage.calls.formatted())
+            }
             LabeledContent("Calls saved", value: usage.saved.formatted())
             if let left = usage.remainingToday {
                 LabeledContent("Left for the account", value: usage.dailyLimit.map { "\(left.formatted()) of \($0.formatted())" }
                     ?? left.formatted())
             }
+            Button("Start Count Over") { usage.reset() }
         } header: {
             Text("API usage")
         } footer: {

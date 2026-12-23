@@ -33,7 +33,8 @@ final class InputValidationSecurityTests: XCTestCase {
         authManager = AuthTokenManager(session: MockURLProtocol.makeSession())
         sut = CentralAPIClient(authManager: authManager,
                                session: MockURLProtocol.makeSession(),
-                               baseURL: URL(string: base)!)
+                               baseURL: URL(string: base)!,
+                               usage: .forTests())
         sut.maxCallsPerSecond = .max
     }
 

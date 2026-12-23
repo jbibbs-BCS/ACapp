@@ -129,7 +129,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
             try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
         }
         recentCalls.append(now())
-        usage.recordCall()
+        usage.recordCall(to: request.url?.path ?? "")
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw APIError.networkError }
         usage.read(http)

@@ -22,7 +22,8 @@ final class CentralAPIClientTests: XCTestCase {
         sut = CentralAPIClient(
             authManager: authManager,
             session: MockURLProtocol.makeSession(),
-            baseURL: URL(string: "https://us1.api.central.arubanetworks.com")!
+            baseURL: URL(string: "https://us1.api.central.arubanetworks.com")!,
+            usage: .forTests()
         )
         sut.maxCallsPerSecond = .max
     }

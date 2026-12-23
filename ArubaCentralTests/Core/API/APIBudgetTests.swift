@@ -87,6 +87,16 @@ final class APIBudgetTests: XCTestCase {
         XCTAssertEqual(usage.calls, 2)
     }
 
+    func testCallsAreSortedByPurposeWithoutKeepingSerials() async throws {
+        _ = try await sut.fetchAllAPs()
+        _ = try await sut.fetchSwitchInterfaces(serial: "SECRET1")
+        _ = try await sut.fetchAlerts()
+        XCTAssertEqual(usage.callsByKind, ["Access point list": 1, "Switch pages": 1, "Alerts": 1])
+        usage.reset()
+        XCTAssertEqual(usage.calls, 0)
+        XCTAssertTrue(usage.callsByKind.isEmpty)
+    }
+
     func testReadsWhatIsLeftForTheAccount() async throws {
         MockURLProtocol.requestHandler = { request in
             (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil,
@@ -104,5 +114,15 @@ final class APIBudgetTests: XCTestCase {
         time += 86_400
         usage.recordCall()
         XCTAssertEqual(usage.calls, 1)
+    }
+}
+
+extension APIUsage {
+    /// Tests run inside the app, so the shared count would include their made-up calls.
+    static func forTests() -> APIUsage {
+        let name = "APIUsage.tests"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return APIUsage(defaults: defaults)
     }
 }
