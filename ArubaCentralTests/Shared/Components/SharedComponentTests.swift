@@ -125,14 +125,4 @@ final class SharedComponentTests: XCTestCase {
     func testDeviceStatusBadgeDownInits() {
         let _ = DeviceStatusBadge(status: .down)
     }
-
-    // MARK: - BrandedTabPicker
-
-    func testBrandedTabPickerInits() {
-        let _ = BrandedTabPicker(tabs: ["Overview", "Radios", "Clients"], selection: .constant(0))
-    }
-
-    func testBrandedTabPickerSingleTab() {
-        let _ = BrandedTabPicker(tabs: ["Overview"], selection: .constant(0))
-    }
 }

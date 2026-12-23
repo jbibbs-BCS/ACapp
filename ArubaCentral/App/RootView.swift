@@ -134,6 +134,7 @@ struct RootView: View {
                 if let selectedClient {
                     NavigationStack {
                         ClientDetailView(client: selectedClient, apiClient: apiClient)
+                            .networkDestinations(apiClient: apiClient)
                     }
                     .id(selectedClient.id)
                 } else {

@@ -90,6 +90,7 @@ struct ThreeColumnDevicesView: View {
         if let client = coordinator.selectedClient {
             NavigationStack {
                 ClientDetailView(client: client, apiClient: viewModel.apiClient)
+                    .networkDestinations(apiClient: viewModel.apiClient)
             }
             .id(client.id)
         } else if let serial = coordinator.selectedDeviceSerial,

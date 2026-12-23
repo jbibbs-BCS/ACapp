@@ -377,6 +377,10 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         return try await perform(request)
     }
 
+    func fetchSwitchVitals(serial: String) async throws -> SwitchVitals {
+        try await perform(try await buildRequest(path: "/network-monitoring/v1/switches/\(try pathSegment(serial))"))
+    }
+
     func fetchSwitchInterfaces(serial: String) async throws -> [SwitchInterface] {
         let request = try await buildRequest(path: "/network-monitoring/v1/switches/\(try pathSegment(serial))/interfaces")
         let response: SwitchInterfaceListResponse = try await perform(request)
@@ -428,11 +432,18 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
     }
 
     func fetchClientDetail(macAddress: String) async throws -> CentralClient {
+        try await perform(try await clientRequest(macAddress: macAddress))
+    }
+
+    func fetchClientRecord(macAddress: String) async throws -> ClientRecord {
+        try await perform(try await clientRequest(macAddress: macAddress))
+    }
+
+    private func clientRequest(macAddress: String) async throws -> URLRequest {
         let canonicalMACAddress = canonicalClientMAC(macAddress)
-        let request = try await buildRequest(
+        return try await buildRequest(
             path: "/network-monitoring/v1/clients/\(try pathSegment(canonicalMACAddress))"
         )
-        return try await perform(request)
     }
 
     private func canonicalClientMAC(_ macAddress: String) -> String {

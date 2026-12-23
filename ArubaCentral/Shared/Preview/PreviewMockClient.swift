@@ -87,6 +87,18 @@ final class PreviewMockClient: CentralAPIClientProtocol {
                       firmware: "10.10.1040", uptime: 2592000, site: "HQ Campus", stackId: nil)
     }
 
+    func fetchSwitchVitals(serial: String) async throws -> SwitchVitals {
+        var vitals = SwitchVitals()
+        vitals.health = "Good"
+        vitals.cpu = 18
+        vitals.memory = 41
+        vitals.temperature = 47
+        vitals.poeUsed = 562
+        vitals.poeAvailable = 740
+        vitals.configStatus = "Synchronized"
+        return vitals
+    }
+
     func fetchSwitchInterfaces(serial: String) async throws -> [SwitchInterface] {
         (1...24).map { i in
             let status: PortStatus = i == 5 ? .down : (i == 9 || i == 17 ? .disabled : .up)
@@ -120,6 +132,11 @@ final class PreviewMockClient: CentralAPIClientProtocol {
                       connectionType: .wireless, associatedDeviceSerial: nil, site: "HQ Campus",
                       ssid: nil, vlan: nil, port: nil, signalStrength: nil, txDataRate: nil,
                       rxDataRate: nil, connectedAt: nil)
+    }
+
+    func fetchClientRecord(macAddress: String) async throws -> ClientRecord {
+        ClientRecord(client: try await fetchClientDetail(macAddress: macAddress),
+                     details: ClientDetails([.hostName: "preview-host", .userName: "preview"]))
     }
 
     // MARK: - Alerts

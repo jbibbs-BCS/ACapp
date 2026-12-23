@@ -16,11 +16,12 @@ struct SwitchInterface: Codable, Identifiable, Equatable {
 
     /// The port as printed on the switch, without the serial Central may put in front.
     /// A colon after a slash belongs to the port itself (breakout ports, "1/1/49:1").
-    var portId: String {
-        guard let colon = interfaceId.firstIndex(of: ":"),
-              !interfaceId[..<colon].contains("/") else { return interfaceId }
-        let port = interfaceId[interfaceId.index(after: colon)...]
-        return port.isEmpty ? interfaceId : String(port)
+    var portId: String { Self.plainPort(interfaceId) }
+
+    static func plainPort(_ text: String) -> String {
+        guard let colon = text.firstIndex(of: ":"), !text[..<colon].contains("/") else { return text }
+        let port = text[text.index(after: colon)...]
+        return port.isEmpty ? text : String(port)
     }
 
     private enum CodingKeys: String, CodingKey {

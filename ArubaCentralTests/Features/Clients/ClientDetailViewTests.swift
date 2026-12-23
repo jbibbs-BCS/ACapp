@@ -32,12 +32,21 @@ final class ClientDetailViewTests: XCTestCase {
 
     override func tearDown() { sut = nil; mockClient = nil; super.tearDown() }
 
-    func testDetailPreLoadedFromInit() {
+    func testShowsWhatTheListKnewWhenDetailsFail() async {
         sut = ClientDetailViewModel(client: wirelessClient, apiClient: mockClient)
-        guard case .loaded(let detail) = sut.detailState else {
-            return XCTFail("Expected detailState to be .loaded immediately after init")
-        }
-        XCTAssertEqual(detail.macAddress, wirelessClient.macAddress)
+        await sut.load()
+        XCTAssertEqual(sut.client, wirelessClient)
+        XCTAssertEqual(sut.details, ClientDetails())
+    }
+
+    func testLoadBringsDetailsAndSite() async {
+        mockClient.clientRecordResult = .success(ClientRecord(client: wiredClient, details: ClientDetails([.hostName: "prn-1"])))
+        mockClient.sitesResult = .success([Site(id: "1", name: "HQ", healthPct: 90, deviceCount: 1, clientCount: 1)])
+        sut = ClientDetailViewModel(client: wirelessClient, apiClient: mockClient)
+        await sut.load()
+        XCTAssertEqual(sut.client.macAddress, wiredClient.macAddress)
+        XCTAssertEqual(sut.details[.hostName], "prn-1")
+        XCTAssertEqual(sut.site?.id, "1")
     }
 
     func testLoadSetsConnectedNameForWirelessClient() async {
