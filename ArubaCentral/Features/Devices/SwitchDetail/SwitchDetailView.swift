@@ -45,6 +45,8 @@ struct SwitchDetailView: View {
             }
             .pickerStyle(.segmented)
             .controlSize(.large)
+            // Nearly solid, so ports scrolling underneath don't show through the labels.
+            .background(Color.appBackground.opacity(0.94), in: Capsule())
             .frame(maxWidth: 700)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
