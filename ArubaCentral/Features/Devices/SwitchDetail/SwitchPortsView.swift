@@ -30,7 +30,8 @@ struct SwitchPortsView: View {
                     if !faceplate.others.isEmpty { othersCard(faceplate.others) }
                     if let selected {
                         PortPanel(port: selected, isUplink: isUplink(selected), bounceTarget: bounceTarget,
-                                  apiClient: apiClient) { bounceKind = $0 }
+                                  apiClient: apiClient, onStep: { step($0, in: faceplate.ordered) },
+                                  onBounce: { bounceKind = $0 })
                             .id(Self.panelID)
                     }
                 }
@@ -64,24 +65,46 @@ struct SwitchPortsView: View {
             if showsTitle, !section.prefix.isEmpty {
                 Text("Ports \(section.prefix)").font(.subheadline.weight(.semibold))
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 18)], spacing: 16) {
-                ForEach(section.blocks) { block in
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: PortFaceplate.columns), spacing: 7) {
-                        ForEach(block.cells) { cell in
-                            if let port = cell.port {
-                                PortCell(port: port, isSelected: port.id == selectedID, isUplink: isUplink(port)) {
-                                    selectedID = port.id
-                                }
-                            } else {
-                                Color.clear.frame(height: 44)
-                            }
-                        }
+            // One block per line on a phone; side by side, like a 48-port switch, where there is room.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 16)], spacing: 16) {
+                ForEach(section.blocks) { block in blockView(block) }
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 14)
+        .cardStyle()
+    }
+
+    /// Two rows of twelve with a gap in the middle, as the jacks are grouped on the switch.
+    private func blockView(_ block: PortFaceplate.Block) -> some View {
+        let columns = PortFaceplate.columns
+        return VStack(spacing: 4) {
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 3) {
+                    ForEach(0..<columns, id: \.self) { column in
+                        // A spacer of its own, so every jack keeps the same width.
+                        if column == columns / 2 { Color.clear.frame(width: 3, height: 1) }
+                        jack(block, at: row * columns + column)
                     }
                 }
             }
         }
-        .padding(14)
-        .cardStyle()
+    }
+
+    @ViewBuilder
+    private func jack(_ block: PortFaceplate.Block, at index: Int) -> some View {
+        if index < block.cells.count, let port = block.cells[index].port {
+            PortCell(port: port, isSelected: port.id == selectedID, isUplink: isUplink(port)) { selectedID = port.id }
+        } else {
+            Color.clear.frame(maxWidth: .infinity).frame(height: PortCell.jackHeight)
+        }
+    }
+
+    /// Steps to a neighbouring port, since the jacks are small to tap.
+    private func step(_ offset: Int, in ordered: [SwitchInterface]) {
+        guard let index = ordered.firstIndex(where: { $0.id == selectedID }),
+              ordered.indices.contains(index + offset) else { return }
+        selectedID = ordered[index + offset].id
     }
 
     private var legend: some View {
@@ -120,27 +143,31 @@ private struct PortCell: View {
     let isUplink: Bool
     let action: () -> Void
 
+    static let jackHeight: CGFloat = 34
+    private var isJack: Bool { name == nil }
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 1) {
-                if isUplink { Image(systemName: "arrow.up").font(.caption2.weight(.bold)) }
+            VStack(spacing: 0) {
+                if isUplink { Image(systemName: "arrow.up").font(.system(size: 8, weight: .heavy)) }
                 Text(name ?? PortFaceplate.shortName(port.portId))
                     .strikethrough(port.status == .disabled)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
-            .font(.subheadline.weight(.semibold))
+            .font(isJack ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(foreground)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity)
+            .frame(height: isJack ? Self.jackHeight : 44)
             .background(background, in: shape)
             .overlay {
                 if port.status == .down {
-                    shape.strokeBorder(Color.statusNeutral.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    shape.strokeBorder(Color.statusNeutral.opacity(0.7), style: StrokeStyle(lineWidth: isJack ? 1 : 1.5, dash: [3, 2]))
                 }
             }
             .overlay {
-                if isSelected { shape.inset(by: -4).stroke(Color.brandAccent, lineWidth: 3) }
+                if isSelected { shape.inset(by: isJack ? -2.5 : -4).stroke(Color.brandAccent, lineWidth: isJack ? 2.5 : 3) }
             }
             .contentShape(shape)
         }
@@ -149,7 +176,7 @@ private struct PortCell: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: isJack ? 6 : 10, style: .continuous) }
 
     private var foreground: Color {
         guard port.status == .up else { return .statusNeutral }
@@ -171,6 +198,8 @@ private struct PortPanel: View {
     let isUplink: Bool
     let bounceTarget: PortBounceTarget?
     let apiClient: CentralAPIClientProtocol
+    /// Moves the selection by this many ports.
+    let onStep: (Int) -> Void
     let onBounce: (PortBounceKind) -> Void
 
     var body: some View {
@@ -180,6 +209,8 @@ private struct PortPanel: View {
                     Text("Port \(port.portId)").font(.title3.bold())
                     Spacer()
                     if isUplink { Text("Uplink").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brandAccent) }
+                    stepButton("Previous port", "chevron.left", -1)
+                    stepButton("Next port", "chevron.right", 1)
                 }
                 Text(summary).font(.subheadline).foregroundStyle(.secondary)
                 if let description = port.description { Text(description).font(.subheadline) }
@@ -204,6 +235,18 @@ private struct PortPanel: View {
         }
         .padding(18)
         .cardStyle()
+    }
+
+    private func stepButton(_ label: String, _ image: String, _ offset: Int) -> some View {
+        Button { onStep(offset) } label: {
+            Image(systemName: image)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Color.brandAccent)
+                .frame(width: 44, height: 44)
+                .background(Color.brandAccent.opacity(0.12), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private func bytes(_ count: Int) -> String { Int64(count).formatted(.byteCount(style: .binary)) }

@@ -175,6 +175,8 @@ final class PreviewMockClient: CentralAPIClientProtocol {
 
     // MARK: - Actions
 
+    func alertReport(siteId: String) async -> String { "" }
+
     func clearAlert(key: String, reason: AlertClearReason) async throws {}
 
     func bouncePort(_ portId: String, kind: PortBounceKind, on target: PortBounceTarget) async throws -> PortBounceOutcome {

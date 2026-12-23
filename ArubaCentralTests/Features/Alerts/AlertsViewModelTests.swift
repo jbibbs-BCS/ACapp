@@ -38,6 +38,25 @@ final class AlertsViewModelTests: XCTestCase {
         XCTAssertNil(mockClient.lastAlertSiteId)
     }
 
+    // MARK: - missingCount
+
+    func testMissingCountNoticesAnEmptyList() async {
+        XCTAssertEqual(sut.missingCount(expected: 4, severity: .critical), 0, "nothing loaded yet")
+        mockClient.alertsResult = .success(.of([]))
+        await sut.load()
+        XCTAssertEqual(sut.missingCount(expected: 4, severity: .critical), 4)
+        XCTAssertEqual(sut.missingCount(expected: 0, severity: nil), 0)
+    }
+
+    func testMissingCountAllowsForAlertsClearedHere() async {
+        mockClient.alertsResult = .success(.of([makeAlert("a1", cleared: false)]))
+        await sut.load()
+        await sut.acknowledge(alertId: "a1", reason: .resolved)
+        XCTAssertEqual(sut.missingCount(expected: 1, severity: nil), 0)
+        sut.siteSummaryUpdated()
+        XCTAssertEqual(sut.missingCount(expected: 1, severity: nil), 1)
+    }
+
     // MARK: - unacknowledgedCount
 
     func testUnacknowledgedCountExcludesCleared() async {

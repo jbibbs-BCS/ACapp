@@ -143,6 +143,8 @@ final class MockCentralAPIClient: CentralAPIClientProtocol {
         return try alertsResult.get()
     }
 
+    func alertReport(siteId: String) async -> String { "report for \(siteId)" }
+
     func clearAlert(key: String, reason: AlertClearReason) async throws {
         lastClearedAlertKey = key
         lastClearReason = reason

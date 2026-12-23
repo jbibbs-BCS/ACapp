@@ -7,14 +7,22 @@ final class PortFaceplateTests: XCTestCase {
         let plate = PortFaceplate((1...24).reversed().map { port("1/1/\($0)") })
         XCTAssertEqual(plate.sections.count, 1)
         XCTAssertEqual(plate.sections[0].blocks.map(names), [
-            ["1", "3", "5", "7", "9", "11", "2", "4", "6", "8", "10", "12"],
-            ["13", "15", "17", "19", "21", "23", "14", "16", "18", "20", "22", "24"],
+            ["1", "3", "5", "7", "9", "11", "13", "15", "17", "19", "21", "23",
+             "2", "4", "6", "8", "10", "12", "14", "16", "18", "20", "22", "24"],
         ])
     }
 
     func testShortBlockKeepsPortsPaired() {
         let plate = PortFaceplate((1...5).map { port("\($0)") })
-        XCTAssertEqual(names(plate.sections[0].blocks[0]), ["1", "3", "5", nil, nil, nil, "2", "4"])
+        let gap = [String?](repeating: nil, count: 9)
+        let expected: [String?] = ["1", "3", "5"] + gap + ["2", "4"]
+        XCTAssertEqual(names(plate.sections[0].blocks[0]), expected)
+    }
+
+    func testFortyEightPortsWithUplinksMakeThreeBlocks() {
+        let plate = PortFaceplate((1...52).map { port("1/1/\($0)") })
+        XCTAssertEqual(plate.sections[0].blocks.map { $0.cells.compactMap(\.port).count }, [24, 24, 4])
+        XCTAssertEqual(plate.ordered.map(\.portId).suffix(2), ["1/1/51", "1/1/52"])
     }
 
     func testStackMembersAreSeparateAndInOrder() {

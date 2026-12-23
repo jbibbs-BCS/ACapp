@@ -1,6 +1,6 @@
 import Foundation
 
-/// Ports arranged as they sit on the front of the switch: odd above even, twelve to a block.
+/// Ports arranged as they sit on the front of the switch: odd above even, twelve across.
 struct PortFaceplate {
     struct Section: Identifiable {
         /// The shared start of its port names, such as "2/1" for member 2.
@@ -12,7 +12,7 @@ struct PortFaceplate {
 
     struct Block: Identifiable {
         let id: Int
-        /// Six across, top row first. A gap is nil.
+        /// Twelve across, top row first. A gap is nil.
         let cells: [Cell]
     }
 
@@ -21,16 +21,20 @@ struct PortFaceplate {
         let port: SwitchInterface?
     }
 
-    static let columns = 6
+    static let columns = 12
 
     let sections: [Section]
     /// Trunks, VLAN interfaces and the like, which have no place on the front panel.
     let others: [SwitchInterface]
+    /// Every interface in reading order, for stepping from one to the next.
+    let ordered: [SwitchInterface]
 
     init(_ ports: [SwitchInterface]) {
         let physical = ports.filter { Self.isPhysical($0.portId) }
         others = ports.filter { !Self.isPhysical($0.portId) }
             .sorted { $0.portId.localizedStandardCompare($1.portId) == .orderedAscending }
+        let natural = physical.sorted { $0.portId.localizedStandardCompare($1.portId) == .orderedAscending }
+        ordered = natural + others
         sections = Dictionary(grouping: physical) { Self.prefix(of: $0.portId) }
             .map { prefix, ports in
                 let sorted = ports.sorted { $0.portId.localizedStandardCompare($1.portId) == .orderedAscending }

@@ -252,6 +252,23 @@ final class CentralAPIClientTests: XCTestCase {
                        "status in ('Active', 'Deferred') and siteId eq '42''x'")
     }
 
+    func testAlertReportGivesCountsWithoutDeviceNames() async {
+        MockURLProtocol.requestHandler = { request in
+            switch request.url?.path {
+            case "/network-notifications/v1/alerts/classification":
+                return Self.jsonResponse(for: request, json: #"{"classificationData":[{"name":"Cleared","count":3}]}"#)
+            case "/network-notifications/v1/alerts":
+                return Self.jsonResponse(for: request, json: #"{"total":1,"items":[{"severity":"Critical","status":"Cleared","createdAt":"T","summary":"OAK-AP-1 down","name":"SecretName"}]}"#)
+            default:
+                return Self.jsonResponse(for: request, json: #"{"items":[{"id":"42","siteName":"Oak","alerts":{"totalCount":3}}]}"#)
+            }
+        }
+        let report = await sut.alertReport(siteId: "42")
+        XCTAssertTrue(report.contains("Site, by status: Cleared 3"), report)
+        XCTAssertTrue(report.contains("Critical Cleared T"), report)
+        XCTAssertFalse(report.contains("OAK-AP-1") || report.contains("SecretName") || report.contains("valid-token"), report)
+    }
+
     // MARK: - Asynchronous actions
 
     func testClearAlertAcceptsJSONResponse() async throws {
