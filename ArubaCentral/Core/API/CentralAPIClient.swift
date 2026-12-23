@@ -654,7 +654,7 @@ final class CentralAPIClient: ObservableObject, CentralAPIClientProtocol {
         ]
         if let next { queryItems.append(.init(name: "next", value: next)) }
         let request = try await buildRequest(path: "/network-notifications/v1/alerts", queryItems: queryItems)
-        let response: AlertListResponse = try await perform(request, maxAge: MaxAge.status, keepsCopy: siteId == nil)
+        let response: AlertListResponse = try await perform(request, maxAge: MaxAge.status, keepsCopy: true)
         return PaginatedResponse(items: response.items, total: nil, next: response.next)
     }
 
